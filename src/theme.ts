@@ -26,9 +26,22 @@ export const PALETTES: Record<string, Palette> = {
     bg: '#EEF2FB', card: '#FFFFFF', card2: '#E3E9F7', border: '#D3DBEE', text: '#0F1B33', dim: '#4C5A78', faint: '#5F6B85',
     blue: '#2F5BFF', red: '#C42B31', green: '#0A7F4F', amber: '#9A5800', gray: '#6B7690', onGreen: '#FFFFFF', light: true,
   },
+  // Colourful options (OKLCH-scaled, every text pair >= WCAG AA 4.5:1 on its surface)
+  cobalt: {
+    bg: '#2456D3', card: '#0F359B', card2: '#1844B9', border: '#3569E7', text: '#FFFFFF', dim: '#CADBFD', faint: '#CCDDFF',
+    blue: '#50D9EF', red: '#FF9F9F', green: '#4AEFA7', amber: '#FFD16B', gray: '#CFDDF8', onGreen: '#002A18', light: false,
+  },
+  lagoon: {
+    bg: '#047879', card: '#045353', card2: '#066565', border: '#068C8C', text: '#FFFFFF', dim: '#C5F6F5', faint: '#BDF8F8',
+    blue: '#7DCFFE', red: '#FF9F9F', green: '#91E956', amber: '#FFD16B', gray: '#CFF6F5', onGreen: '#142807', light: false,
+  },
+  sorbet: {
+    bg: '#F7DEFD', card: '#FFFFFF', card2: '#F5D4FD', border: '#E6C3EE', text: '#26102C', dim: '#75567C', faint: '#745A7A',
+    blue: '#2055E1', red: '#C2152F', green: '#00723F', amber: '#945101', gray: '#6B5E6E', onGreen: '#FFFFFF', light: true,
+  },
 };
 
-export const THEME = 'navy';
+export const THEME = process.env.EXPO_PUBLIC_THEME && PALETTES[process.env.EXPO_PUBLIC_THEME] ? process.env.EXPO_PUBLIC_THEME : 'navy';
 export const C: Palette = PALETTES[THEME];
 
 export const S = StyleSheet.create({
