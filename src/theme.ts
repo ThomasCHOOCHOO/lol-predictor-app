@@ -1,66 +1,82 @@
 import { StyleSheet } from 'react-native';
 
-export const C = {
-  bg: '#0B0E14',
-  card: '#141926',
-  card2: '#1B2233',
-  border: '#26304A',
-  text: '#F2F5FA',
-  dim: '#9AA6C2',
-  faint: '#5E6B8C',
-  blue: '#4DA3FF',
-  red: '#FF6B6B',
-  green: '#3DDC84',
-  amber: '#FFB84D',
-  gray: '#8A93A8',
+/*
+  VOICE   work: a betting slip you approve with one thumb
+  IDEA    a bookmaker's bet slip: one pick, one price, one stake, one button
+  PICTURE the match card itself, verdict drawn as a full-width slip
+  COLOUR  near-black ground, white ink, one green for BET, greys for everything else
+  TYPE    system sans, heavy weights for teams, odds and stakes
+  LAYOUT  phone first: one column, 4 tabs, big tap targets, inputs hidden in More
+*/
+type Palette = {
+  bg: string; card: string; card2: string; border: string; text: string; dim: string; faint: string;
+  blue: string; red: string; green: string; amber: string; gray: string; onGreen: string; light: boolean;
 };
+
+export const PALETTES: Record<string, Palette> = {
+  navy: {
+    bg: '#0F1E3D', card: '#18294F', card2: '#22366A', border: '#2D4380', text: '#F4F7FF', dim: '#AFBCE0', faint: '#8895C0',
+    blue: '#7DB4FF', red: '#FF7A7A', green: '#3BE39B', amber: '#FFC857', gray: '#8E9AC0', onGreen: '#052417', light: false,
+  },
+  violet: {
+    bg: '#1C1238', card: '#2A1C52', card2: '#36266A', border: '#47358A', text: '#F7F3FF', dim: '#C2B5E8', faint: '#9A8CC8',
+    blue: '#8FB8FF', red: '#FF7A90', green: '#2EE6C5', amber: '#F5C451', gray: '#9A8FC2', onGreen: '#05261F', light: false,
+  },
+  light: {
+    bg: '#EEF2FB', card: '#FFFFFF', card2: '#E3E9F7', border: '#D3DBEE', text: '#0F1B33', dim: '#4C5A78', faint: '#5F6B85',
+    blue: '#2F5BFF', red: '#C42B31', green: '#0A7F4F', amber: '#9A5800', gray: '#6B7690', onGreen: '#FFFFFF', light: true,
+  },
+};
+
+export const THEME = 'light';
+export const C: Palette = PALETTES[THEME];
 
 export const S = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  scroll: { padding: 16, paddingBottom: 40 },
+  scroll: { padding: 16, paddingBottom: 48, width: '100%', maxWidth: 640, alignSelf: 'center' },
   card: {
     backgroundColor: C.card,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: C.border,
   },
-  h1: { color: C.text, fontSize: 22, fontWeight: '700', marginBottom: 4 },
-  h2: { color: C.text, fontSize: 16, fontWeight: '700', marginBottom: 8 },
-  label: { color: C.dim, fontSize: 12, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  body: { color: C.text, fontSize: 14, lineHeight: 20 },
-  dim: { color: C.dim, fontSize: 13, lineHeight: 18 },
-  faint: { color: C.faint, fontSize: 12, lineHeight: 16 },
+  h1: { color: C.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginBottom: 4 },
+  h2: { color: C.text, fontSize: 18, fontWeight: '700', marginBottom: 8 },
+  label: { color: C.dim, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  body: { color: C.text, fontSize: 16, lineHeight: 22 },
+  dim: { color: C.dim, fontSize: 14, lineHeight: 20 },
+  faint: { color: C.faint, fontSize: 13, lineHeight: 18 },
   row: { flexDirection: 'row', alignItems: 'center' },
   input: {
     backgroundColor: C.card2,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
+    borderRadius: 12,
     color: C.text,
     fontSize: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   btn: {
-    backgroundColor: C.blue,
-    borderRadius: 12,
+    backgroundColor: C.text,
+    borderRadius: 14,
+    minHeight: 52,
     paddingVertical: 14,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 4,
   },
-  btnText: { color: '#06121F', fontSize: 16, fontWeight: '800' },
+  btnText: { color: C.bg, fontSize: 16, fontWeight: '800' },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: C.border,
     backgroundColor: C.card2,
     marginRight: 8,
+    justifyContent: 'center',
   },
-  chipText: { color: C.dim, fontSize: 13, fontWeight: '600' },
-  chipActive: { backgroundColor: C.blue, borderColor: C.blue },
-  chipTextActive: { color: '#06121F' },
+  chipText: { color: C.dim, fontSize: 14, fontWeight: '600' },
+  chipActive: { backgroundColor: C.text },
+  chipTextActive: { color: C.bg },
 });
