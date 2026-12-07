@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import React, { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLinks';
+import { isTestEvent } from '../model/alertLink';
 import { appendBetDecision } from '../model/betLog';
 import { addApprovedBet } from '../model/clv';
 import { fmtAmerican, type BetRow, type SidePick } from '../model/betBoard';
@@ -59,6 +60,7 @@ export function BetSheet({
   const approve = async () => {
     setDecided('APPROVE');
     if (link) await open(link.url); // inside the tap, so the browser allows the new tab
+    if (isTestEvent(e.id)) return; // test alert: never logged
     await record('APPROVE');
     const pin = e.bookmakers.find((b) => b.key === 'pinnacle');
     await addApprovedBet({
@@ -75,7 +77,7 @@ export function BetSheet({
     });
   };
   const skip = async () => {
-    await record('SKIP');
+    if (!isTestEvent(e.id)) await record('SKIP');
     onClose();
   };
 
