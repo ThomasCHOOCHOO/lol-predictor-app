@@ -18,6 +18,8 @@ import {
   fetchMatchScore,
   fetchOcrSnapshot,
   fetchWindow,
+  fetchPlayers,
+  type PlayerLine,
   getOcrUrl,
   liveProba,
   liveProbaA,
@@ -161,6 +163,7 @@ export default function LiveScreen() {
   const [snap, setSnap] = useState<LiveGameState | null>(null);
   const [liveP, setLiveP] = useState<number | null>(null);
   const [roleGold, setRoleGold] = useState<RoleGoldDiff | null>(null);
+  const [players, setPlayers] = useState<PlayerLine[]>([]);
   const [preP, setPreP] = useState<number | null>(null);
   const [priorNote, setPriorNote] = useState<string | null>(null);
   const [feedDown, setFeedDown] = useState(false);
@@ -272,7 +275,7 @@ export default function LiveScreen() {
         picksRef.current = { gameId, bluePicks: win.bluePicks, redPicks: win.redPicks };
       }
       const last = frames[frames.length - 1];
-      let s = last && last.gameState === 'in_game' ? snapshot(frames) : null;
+      let s = last && last.gameState === 'in_game' ? snapshot(frames, win.gameStartMs) : null;
       if (s) setRoleGold(win.roleGold);
       let ocrUsed = false;
       if (!s) {
@@ -326,6 +329,7 @@ export default function LiveScreen() {
           setSnap(null);
           setLiveP(null);
           setRoleGold(null);
+          setPlayers([]);
           setPreP(null);
           setPriorNote(null);
           setBetweenGames(false);
@@ -371,6 +375,9 @@ export default function LiveScreen() {
       setOcrFallback(ocrUsed);
       setBetweenGames(false);
       setSnap(s);
+      // Per-player lines (details endpoint): display only, feed path only.
+      if (!ocrUsed) void fetchPlayers(gameId).then(setPlayers);
+      else setPlayers([]);
       // Derive sides from the game being polled (not render closure) so a
       // just-advanced game uses its own sides on the first tick.
       const pollBlue = swapped ? g?.redCode || m.redCode : g?.blueCode || m.blueCode;
@@ -432,6 +439,7 @@ export default function LiveScreen() {
       setLiveP(null);
       setPreP(null);
       setRoleGold(null);
+      setPlayers([]);
       setPriorNote(null);
       setEnded(false);
       setFeedDown(false);
@@ -774,6 +782,21 @@ export default function LiveScreen() {
                   <Text style={{ color: C.blue }}>{snap.blueBarons}</Text> /{' '}
                   <Text style={{ color: C.red }}>{snap.redBarons}</Text>
                 </Text>
+              </View>
+            )}
+
+            {snap && players.length > 0 && (
+              <View style={S.card}>
+                <Text style={S.label}>Players · K/D/A · CS · gold (k)</Text>
+                {players.map((p) => (
+                  <Text
+                    key={p.participantId}
+                    style={[S.dim, { color: p.side === 'blue' ? C.blue : C.red }]}
+                  >
+                    {p.role.slice(0, 3).toUpperCase()} {p.champion} ({p.name}) {p.kills}/{p.deaths}/
+                    {p.assists} · {p.cs} · {p.goldK.toFixed(1)}
+                  </Text>
+                ))}
               </View>
             )}
           </>
