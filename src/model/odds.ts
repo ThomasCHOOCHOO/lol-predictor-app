@@ -95,6 +95,11 @@ export interface BookmakerOdds {
   lastUpdate: string | null;
   /** Which aggregator this row came from. Undefined = The Odds API (legacy rows). */
   source?: 'oddsapi' | 'oddspapi' | 'board';
+  /** Match page at the book (OddsPapi fixturePath). Validated in betLinks.ts before use. */
+  matchUrl?: string | null;
+  /** Per-outcome bet slip deep links (OddsPapi betslip), when the feed gives a URL. */
+  homeSlip?: string | null;
+  awaySlip?: string | null;
 }
 
 export interface OddsEvent {

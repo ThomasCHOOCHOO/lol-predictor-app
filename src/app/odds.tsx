@@ -85,7 +85,7 @@ function lastPullSnapshots(history: OddsSnapshot[]): OddsSnapshot[] | null {
 }
 
 export default function OddsScreen() {
-  const { setResult, setKellySide, setOddsText, setPinBlue, setPinRed, setProbMode, calibrationMode, oddsEvents: events, setOddsEvents: setEvents } = usePrediction();
+  const { setResult, setKellySide, setOddsText, setPinBlue, setPinRed, setProbMode, setBetTarget, calibrationMode, oddsEvents: events, setOddsEvents: setEvents } = usePrediction();
   const [keyReady, setKeyReady] = useState<boolean | null>(null); // null = checking
   const [keyInput, setKeyInput] = useState('');
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -307,7 +307,7 @@ export default function OddsScreen() {
   }, []);
 
   const toKelly = useCallback(
-    (e: OddsEvent, side: 'home' | 'away', price: number) => {
+    (e: OddsEvent, side: 'home' | 'away', price: number, book: BookmakerOdds) => {
       const homeModel = mapOddsTeamName(e.homeTeam);
       const awayModel = mapOddsTeamName(e.awayTeam);
       if (!homeModel || !awayModel) return;
@@ -321,9 +321,20 @@ export default function OddsScreen() {
       setPinRed(pin && pin.away !== null ? pin.away : null);
       setKellySide(side === 'home' ? 'blue' : 'red');
       setOddsText(price.toFixed(2));
+      // The tapped book + match, so the Kelly tab can offer APPROVE (open the book) / SKIP.
+      setBetTarget({
+        bookKey: book.key,
+        bookTitle: book.title,
+        homeTeam: e.homeTeam,
+        awayTeam: e.awayTeam,
+        matchUrl: book.matchUrl ?? null,
+        homeSlip: book.homeSlip ?? null,
+        awaySlip: book.awaySlip ?? null,
+        commenceTime: e.commenceTime,
+      });
       router.push('/kelly');
     },
-    [setResult, setKellySide, setOddsText, setPinBlue, setPinRed, setProbMode, calibrationMode],
+    [setResult, setKellySide, setOddsText, setPinBlue, setPinRed, setProbMode, setBetTarget, calibrationMode],
   );
 
   if (keyReady === null || papiKeyReady === null) {
@@ -593,7 +604,7 @@ export default function OddsScreen() {
                 pinnedBooks={activeBooks}
                 pinnedOrder={pinnedOrder}
                 showSource={source === 'both'}
-                onPick={(side, price) => toKelly(e, side, price)}
+                onPick={(side, price, book) => toKelly(e, side, price, book)}
               />
             ))}
           </>
@@ -1252,7 +1263,7 @@ function MatchCard({
   pinnedBooks: Set<string>;
   pinnedOrder: string[];
   showSource: boolean;
-  onPick: (side: 'home' | 'away', price: number) => void;
+  onPick: (side: 'home' | 'away', price: number, book: BookmakerOdds) => void;
 }) {
   // Every book shows. Pinned books (yours) sit on top, in your order; the
   // rest follow in feed order. Best-price + arb math run over ALL books.
@@ -1288,13 +1299,13 @@ function MatchCard({
         price={b.home}
         best={b.home !== null && b.home >= bestHome && bestHome > 0}
         enabled={kellyOk}
-        onPress={() => b.home !== null && onPick('home', b.home)}
+        onPress={() => b.home !== null && onPick('home', b.home, b)}
       />
       <OddsCell
         price={b.away}
         best={b.away !== null && b.away >= bestAway && bestAway > 0}
         enabled={kellyOk}
-        onPress={() => b.away !== null && onPick('away', b.away)}
+        onPress={() => b.away !== null && onPick('away', b.away, b)}
       />
     </View>
   );
