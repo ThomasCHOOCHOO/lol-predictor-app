@@ -4,6 +4,10 @@ Mirrors src/model/predict.ts exactly (same JSON inputs, same math), so the
 Node parity check can diff TS vs Python. Uses elo_raw by default so results
 also match src/predict.py::predict_game (the CLI), which uses snapshot Elo;
 the app itself defaults to roster-adjusted 'elo'.
+
+The CLI comparison needs the model repo next to this one
+(../lol-worlds-model) or MODEL_REPO set to it, reading the same artifact
+(the model repo's src/pipeline.py --to-app keeps them in step).
 """
 import json
 import math
@@ -15,7 +19,7 @@ ART = os.path.join(BASE, "src", "data", "phone_artifacts.json")
 
 
 def load():
-    with open(ART) as f:
+    with open(ART, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -52,8 +56,13 @@ def predict(d, blue, red, draft, patch, elo_field="elo_raw"):
     tables, _ = power_tables(d)
     table = tables[patch] if patch in tables else tables[next(iter(tables))]
     tb, tr = d["teams"][blue], d["teams"][red]
+    # v1.4.0+: region-offset-adjusted Elo diff (predict.ts computeFeatures).
+    offsets = (d.get("region_offsets") or {}).get("offsets_elo") or {}
+    off_b = offsets.get(tb.get("region") or "", 0)
+    off_r = offsets.get(tr.get("region") or "", 0)
     feats = {
         "elo_diff": tb[elo_field] - tr[elo_field],
+        "elo_diff_adj": tb[elo_field] - tr[elo_field] + off_b - off_r,
         "eg_gold_diff": tb["eg_gold"] - tr["eg_gold"],
         "blue_edge": d["blue_edge"],
     }
@@ -103,7 +112,9 @@ def main():
     # CLI code path (src/predict.py) for direct comparison — uses raw snapshot Elo.
     cli = None
     try:
-        sys.path.insert(0, "/home/hatch/workspace/lol-worlds-model/src")
+        model_repo = os.environ.get("MODEL_REPO") or os.path.join(
+            os.path.dirname(BASE), "lol-worlds-model")
+        sys.path.insert(0, os.path.join(model_repo, "src"))
         import predict as cli_mod
         bundle, snaps, champ_power = cli_mod.load_bundle()
         cli = (cli_mod, bundle, snaps, champ_power)

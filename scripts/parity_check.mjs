@@ -4,23 +4,30 @@
  *  inference and the Python reference (which also runs src/predict.py's real
  *  CLI code path), and asserts agreement.
  *
- *  Usage: node scripts/parity_check.mjs
+ *  Usage: npm run parity   (or: node scripts/parity_check.mjs)
+ *  Python: PYTHON env var, else `py -3.13` on Windows, else `python3`.
+ *  The CLI comparison needs ../lol-worlds-model (or MODEL_REPO) with its
+ *  Python deps; without them only TS vs the Python reference runs.
  *  The TS side uses eloField='elo_raw' so it matches the CLI, which predicts
  *  from raw snapshot Elo. The app itself defaults to roster-adjusted 'elo'.
  */
 import { execSync } from 'child_process';
 import { createRequire } from 'module';
 import { existsSync, mkdirSync, copyFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = dirname(here);
-const buildDir = '/tmp/parity_build';
+const buildDir = join(tmpdir(), 'parity_build');
 const require = createRequire(import.meta.url);
 
 console.log('compiling src/model/*.ts ...');
-execSync(`npx tsc -p scripts/tsconfig.parity.json`, { cwd: appDir, stdio: 'pipe' });
+execSync(`npx tsc -p scripts/tsconfig.parity.json --outDir "${buildDir}"`, {
+  cwd: appDir,
+  stdio: 'pipe',
+});
 mkdirSync(join(buildDir, 'data'), { recursive: true });
 copyFileSync(
   join(appDir, 'src/data/phone_artifacts.json'),
@@ -51,16 +58,20 @@ const TEAMS = {
   'fur-los-predraft': ['FURIA', 'LØS'],
 };
 
+const python =
+  process.env.PYTHON ?? (process.platform === 'win32' ? 'py -3.13' : 'python3');
 console.log('running python reference (incl. real CLI code path) ...');
 const ref = JSON.parse(
-  execSync('/home/hatch/workspace/lol-worlds-model/.venv/bin/python scripts/parity_ref.py', {
+  execSync(`${python} scripts/parity_ref.py`, {
     cwd: appDir,
     maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
   }).toString(),
 );
 
 let maxDiff = 0;
 let maxCliDiff = 0;
+let cliRan = false;
 let ok = true;
 for (const c of ref.cases) {
   const [blue, red] = TEAMS[c.id];
@@ -76,6 +87,7 @@ for (const c of ref.cases) {
   maxDiff = Math.max(maxDiff, featDiff);
   let cliLine = '';
   if (c.p_cli !== undefined) {
+    cliRan = true;
     const dCli = Math.abs(c.p_cal - c.p_cli);
     maxCliDiff = Math.max(maxCliDiff, dCli);
     cliLine = ` cliΔ=${dCli.toExponential(1)}`;
@@ -94,7 +106,11 @@ for (const c of ref.cases) {
 
 console.log(`\nmodel_version=${ref.model_version} patch=${ref.patch}`);
 console.log(`max |TS - python-ref| = ${maxDiff.toExponential(2)}`);
-console.log(`max |python-ref - CLI predict_game| = ${maxCliDiff.toExponential(2)}`);
+console.log(
+  cliRan
+    ? `max |python-ref - CLI predict_game| = ${maxCliDiff.toExponential(2)}`
+    : 'CLI comparison skipped (model repo or its Python deps not found)',
+);
 if (!ok) {
   console.error('PARITY CHECK FAILED');
   process.exit(1);
