@@ -119,7 +119,15 @@ async function papi(path, state) {
   const r = await fetch(`${API}${path}${path.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(CFG.key)}`);
   if (r.status === 429) throw Object.assign(new Error('OddsPapi quota or rate limit hit (429)'), { quota: true });
   if (r.status === 401 || r.status === 403) throw Object.assign(new Error(`OddsPapi key rejected (${r.status})`), { quota: true });
-  if (!r.ok) throw new Error(`OddsPapi HTTP ${r.status} on ${path.split('?')[0]}`);
+  if (!r.ok) {
+    const body = (await r.text().catch(() => '')).slice(0, 300);
+    // OddsPapi answers 404 when a window has no fixtures (offseason): that is "none", not an error.
+    if (r.status === 404 && path.startsWith('/fixtures')) {
+      console.log(`OddsPapi: no fixtures in window (404: ${body})`);
+      return [];
+    }
+    throw new Error(`OddsPapi HTTP ${r.status} on ${path.split('?')[0]}: ${body}`);
+  }
   return r.json();
 }
 
@@ -131,8 +139,17 @@ async function push(msg) {
     return;
   }
   const r = await fetch(CFG.ntfy + '/', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
-  if (!r.ok) throw new Error(`ntfy HTTP ${r.status}: ${await r.text()}`);
-  console.log(`pushed: ${msg.title}`);
+  const text = await r.text();
+  if (!r.ok) throw new Error(`ntfy HTTP ${r.status}: ${text}`);
+  let id = '';
+  try {
+    id = JSON.parse(text).id ?? '';
+  } catch {
+    /* plain-text reply */
+  }
+  // Topic is a secret: log only its shape, so a typo vs the phone's subscription is visible.
+  const t = CFG.topic;
+  console.log(`pushed: ${msg.title} (id ${id}, server ${CFG.ntfy}, topic ${t.slice(0, 8)}... ${t.length} chars)`);
 }
 
 const fmtMoney = (v) => `$${v.toFixed(2)}`;
