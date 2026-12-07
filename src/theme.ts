@@ -53,7 +53,7 @@ export const PALETTES: Record<string, Palette> = {
   },
 };
 
-export const THEME = process.env.EXPO_PUBLIC_THEME && PALETTES[process.env.EXPO_PUBLIC_THEME] ? process.env.EXPO_PUBLIC_THEME : 'navy';
+export const THEME = process.env.EXPO_PUBLIC_THEME && PALETTES[process.env.EXPO_PUBLIC_THEME] ? process.env.EXPO_PUBLIC_THEME : 'light';
 export const C: Palette = PALETTES[THEME];
 
 export const S = StyleSheet.create({
