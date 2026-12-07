@@ -188,7 +188,7 @@ const st = StyleSheet.create({
   note: { color: C.dim, fontSize: 14, marginBottom: 8 },
   hint: { color: C.faint, fontSize: 13, marginBottom: 10 },
   approve: { backgroundColor: C.green, borderRadius: 16, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
-  approveText: { color: '#04140B', fontSize: 17, fontWeight: '800' },
+  approveText: { color: C.onGreen, fontSize: 17, fontWeight: '800' },
   skip: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   skipText: { color: C.dim, fontSize: 16, fontWeight: '700' },
   done: { color: C.green, fontSize: 16, fontWeight: '700', marginBottom: 10 },

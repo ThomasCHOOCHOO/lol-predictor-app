@@ -8,20 +8,28 @@ import { StyleSheet } from 'react-native';
   TYPE    system sans, heavy weights for teams, odds and stakes
   LAYOUT  phone first: one column, 4 tabs, big tap targets, inputs hidden in More
 */
-export const C = {
-  bg: '#0A0B0D',
-  card: '#15171B',
-  card2: '#1E2126',
-  border: '#272A31',
-  text: '#F4F5F7',
-  dim: '#A3A8B3',
-  faint: '#6C717C',
-  blue: '#6EA8FE',
-  red: '#FF6B6B',
-  green: '#2BD67B',
-  amber: '#F5B544',
-  gray: '#8A8F99',
+type Palette = {
+  bg: string; card: string; card2: string; border: string; text: string; dim: string; faint: string;
+  blue: string; red: string; green: string; amber: string; gray: string; onGreen: string; light: boolean;
 };
+
+export const PALETTES: Record<string, Palette> = {
+  navy: {
+    bg: '#0F1E3D', card: '#18294F', card2: '#22366A', border: '#2D4380', text: '#F4F7FF', dim: '#AFBCE0', faint: '#7F8DB8',
+    blue: '#7DB4FF', red: '#FF7A7A', green: '#3BE39B', amber: '#FFC857', gray: '#8E9AC0', onGreen: '#052417', light: false,
+  },
+  violet: {
+    bg: '#1C1238', card: '#2A1C52', card2: '#36266A', border: '#47358A', text: '#F7F3FF', dim: '#C2B5E8', faint: '#8F81BF',
+    blue: '#8FB8FF', red: '#FF7A90', green: '#2EE6C5', amber: '#F5C451', gray: '#9A8FC2', onGreen: '#05261F', light: false,
+  },
+  light: {
+    bg: '#EEF2FB', card: '#FFFFFF', card2: '#E3E9F7', border: '#D3DBEE', text: '#0F1B33', dim: '#4C5A78', faint: '#7A86A3',
+    blue: '#2F5BFF', red: '#E5484D', green: '#12B76A', amber: '#C77700', gray: '#6B7690', onGreen: '#FFFFFF', light: true,
+  },
+};
+
+export const THEME = 'navy';
+export const C: Palette = PALETTES[THEME];
 
 export const S = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
