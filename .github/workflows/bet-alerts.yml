@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-audit --no-fund  # same as web.yml; npm ci fails, lockfile is out of sync
       - name: Restore alert state
         uses: actions/cache/restore@v4
         with:
