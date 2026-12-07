@@ -5,8 +5,8 @@ import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLink
 import { isTestEvent } from '../model/alertLink';
 import { appendBetDecision } from '../model/betLog';
 import { addApprovedBet } from '../model/clv';
-import { fmtAmerican, type BetRow, type SidePick } from '../model/betBoard';
-import { fmtMoney, fmtPct } from '../model/kelly';
+import { fmtAmerican, fmtDollars, type BetRow, type SidePick } from '../model/betBoard';
+import { fmtPct } from '../model/kelly';
 import { C } from '../theme';
 
 /**
@@ -102,10 +102,15 @@ export function BetSheet({
 
         <View style={st.stakeBox}>
           <Text style={st.k}>Stake{isBet ? ` · ${pick.kellyLabel}` : ''}</Text>
-          <Text style={[st.stake, !isBet && { color: C.dim }]}>{isBet ? fmtMoney(pick.stake) : '$0'}</Text>
+          <Text style={[st.stake, !isBet && { color: C.dim }]}>{isBet ? fmtDollars(pick.stake) : '$0'}</Text>
           <Text style={st.v}>
             Model {fmtPct(pick.p, 0)} · edge {pick.roi >= 0 ? '+' : ''}{fmtPct(pick.roi)}
           </Text>
+          {isBet && pick.balance !== null && (
+            <Text style={st.v}>
+              {pick.cappedAt !== null ? 'All' : `${fmtPct(pick.stake / pick.balance, 0)}`} of your ${Math.floor(pick.balance)} at {pick.book.title}
+            </Text>
+          )}
         </View>
 
         <View style={st.seg}>
@@ -127,7 +132,7 @@ export function BetSheet({
         {decided === 'APPROVE' ? (
           <>
             <Text style={st.done}>
-              Approved. Confirm {isBet ? fmtMoney(pick.stake) : 'your stake'} at {fmtAmerican(pick.american)} on {pick.book.title}.
+              Approved. Confirm {isBet ? fmtDollars(pick.stake) : 'your stake'} at {fmtAmerican(pick.american)} on {pick.book.title}.
             </Text>
             <Text style={st.hint}>Logged for CLV. If you got a different price or skipped it, fix it in More, CLV.</Text>
             <View style={st.links}>
