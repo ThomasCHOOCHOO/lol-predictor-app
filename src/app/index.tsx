@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, router } from 'expo-router';
 import { BetSheet } from '../components/BetSheet';
+import { decodeAlert } from '../model/alertLink';
 import { getBankroll } from '../model/settings';
 import { fetchBoardSnapshot } from '../model/boardSnapshot';
 import { buildBetRow, fmtAmerican, type BetRow, type SidePick } from '../model/betBoard';
@@ -35,6 +37,7 @@ export default function BetsScreen() {
   const [open, setOpen] = useState<{ id: string; side: 'home' | 'away' } | null>(null);
   const [showPass, setShowPass] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const params = useLocalSearchParams<{ alert?: string }>();
 
   const load = useCallback(
     async (withBooks: boolean) => {
@@ -67,6 +70,16 @@ export default function BetsScreen() {
       if (b && b.length) setBooks(new Set(b));
       setBankroll(br);
       setHasPapi(!!k);
+      // Phone alert link: the priced match rides in the URL, so no odds request.
+      const alert = decodeAlert(typeof params.alert === 'string' ? params.alert : null);
+      if (alert) {
+        setOddsEvents([alert.event, ...oddsEvents.filter((e) => e.id !== alert.event.id)]);
+        setBestOf((m) => ({ ...m, [alert.event.id]: alert.bestOf }));
+        setUpdated(alert.event.bookmakers[0]?.lastUpdate ?? new Date().toISOString());
+        setOpen({ id: alert.event.id, side: alert.side });
+        router.setParams({ alert: undefined });
+        return;
+      }
       // Free source only on open; OddsPapi (quota) only when you tap refresh.
       if (oddsEvents.length === 0) await load(false);
     })();
