@@ -20,7 +20,7 @@
  *    node scripts/bet_alerts.mjs --dry-run  print pushes instead of sending
  *    --mock <fixtures.json> <odds.json>     use local payloads instead of OddsPapi
  *  Env: ODDSPAPI_KEY, NTFY_TOPIC (required to send), NTFY_SERVER (https://ntfy.sh),
- *       ALERT_BUDGET (150), BANKROLL (100), BOOKS (pinnacle,bet365,betway,betrivers,draftkings),
+ *       ALERT_BUDGET (150), BANKROLL (100), BALANCES ({"bet365":123,"betway":117,"betrivers":80}),
  *       CALIBRATION (standard), BEST_OF (3), APP_URL, STATE_FILE (.alert-state/state.json)
  */
 import { execSync } from 'child_process';
@@ -45,12 +45,15 @@ const CFG = {
   ntfy: env('NTFY_SERVER', 'https://ntfy.sh').replace(/\/$/, ''),
   budget: parseInt(env('ALERT_BUDGET', '150'), 10),
   bankroll: parseFloat(env('BANKROLL', '100')),
-  books: env('BOOKS', 'pinnacle,bet365,betway,betrivers,draftkings').split(',').map((s) => s.trim()),
+  // $ at each book: alerts only pick books above $0 and cap the stake at the balance.
+  // Pinnacle at $0 is still the fair-price reference (agreement check, CLV).
+  balances: JSON.parse(env('BALANCES', '{"bet365":123,"betway":117,"betrivers":80}')),
   calibration: env('CALIBRATION', 'standard'),
   bestOf: parseInt(env('BEST_OF', '3'), 10),
   appUrl: env('APP_URL', 'https://thomaschoochoo.github.io/lol-predictor-app/'),
   stateFile: env('STATE_FILE', join(appDir, '.alert-state/state.json')),
 };
+CFG.books = Object.entries(CFG.balances).filter(([, v]) => v > 0).map(([k]) => k);
 const LEAD_MIN_H = 1; // too close to start to act on
 const LEAD_MAX_H = 8; // price once inside this window
 const RETRY_AFTER_H = 2; // second look when the first had no prices
@@ -152,7 +155,7 @@ async function push(msg) {
   console.log(`pushed: ${msg.title} (id ${id}, server ${CFG.ntfy}, topic ${t.slice(0, 8)}... ${t.length} chars)`);
 }
 
-const fmtMoney = (v) => `$${v.toFixed(2)}`;
+const fmtMoney = (v) => `$${Math.round(v)}`;
 const fmtPct = (v) => `${(v * 100).toFixed(0)}%`;
 const fmtWhen = (iso) =>
   new Date(iso).toLocaleString('en-US', { timeZone: 'America/Toronto', weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -163,9 +166,11 @@ export function alertMessage(row, bestOf) {
   const link = resolveBetLink(b.book.key, b.book, b.side);
   const appLink = `${CFG.appUrl}?alert=${encodeAlert({ side: b.side, bestOf, event: e }, [b.book.key])}`;
   const lines = [
-    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}) · model ${fmtPct(b.p)} · edge +${fmtPct(b.roi)}`,
+    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}, ${b.balance ? fmtPct(b.stake / b.balance) : '?'} of your ${b.book.title} money) · model ${fmtPct(b.p)} · edge +${fmtPct(b.roi)}`,
     `${e.homeTeam} vs ${e.awayTeam} · ${fmtWhen(e.commenceTime)} Toronto · Bo${bestOf} assumed`,
   ];
+  if (b.cappedAt !== null) lines.push(`Capped at your ${b.book.title} balance`);
+  lines.push('Tap for the exact stake on your tracked balance.');
   if (b.pinnacleNote) lines.push(b.pinnacleNote);
   lines.push('Check the price at the book before you confirm.');
   const actions = [{ action: 'view', label: 'Approve in app', url: appLink, clear: true }];
@@ -188,9 +193,12 @@ function testRow() {
     commenceTime: start,
     homeTeam: 'T1',
     awayTeam: 'Gen.G',
-    bookmakers: [{ key: 'pinnacle', title: 'Pinnacle', home: 2.6, away: 1.55, lastUpdate: new Date().toISOString(), source: 'oddspapi' }],
+    bookmakers: [
+      { key: 'pinnacle', title: 'Pinnacle', home: 2.6, away: 1.55, lastUpdate: new Date().toISOString(), source: 'oddspapi' },
+      { key: 'bet365', title: 'Bet365', home: 2.55, away: 1.57, lastUpdate: new Date().toISOString(), source: 'oddspapi' },
+    ],
   };
-  return buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: 3, bankroll: CFG.bankroll, calibration: CFG.calibration, now: Date.now() });
+  return buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: 3, bankroll: CFG.bankroll, calibration: CFG.calibration, now: Date.now(), balances: CFG.balances });
 }
 
 /* ---------- main ---------- */
@@ -261,7 +269,7 @@ async function main() {
       const event = parseOddsPapiEvent(x.f, odds);
       x.noPrices = !event || !event.bookmakers.some((b) => CFG.books.includes(b.key));
       if (!event) continue;
-      const row = buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: CFG.bestOf, bankroll: CFG.bankroll, calibration: CFG.calibration, now });
+      const row = buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: CFG.bestOf, bankroll: CFG.bankroll, calibration: CFG.calibration, now, balances: CFG.balances });
       const label = `${event.homeTeam} vs ${event.awayTeam}`;
       if (!row.bet) {
         console.log(`${label}: no bet (${row.reason})`);

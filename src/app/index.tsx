@@ -3,16 +3,16 @@ import { ActivityIndicator, Pressable, RefreshControl, SafeAreaView, ScrollView,
 import { useLocalSearchParams, router } from 'expo-router';
 import { BetSheet } from '../components/BetSheet';
 import { decodeAlert } from '../model/alertLink';
-import { getBankroll } from '../model/settings';
+import { getTrackedBalances } from '../model/funds';
+import { DEFAULT_BALANCES, fundedBooks } from '../model/settings';
 import { fetchBoardSnapshot } from '../model/boardSnapshot';
-import { buildBetRow, fmtAmerican, type BetRow, type SidePick } from '../model/betBoard';
-import { fmtMoney, fmtPct } from '../model/kelly';
-import { getMyBooks, mergeOddsEvents, type OddsEvent } from '../model/odds';
+import { buildBetRow, fmtAmerican, fmtDollars, type BetRow, type SidePick } from '../model/betBoard';
+import { fmtPct } from '../model/kelly';
+import { mergeOddsEvents, type OddsEvent } from '../model/odds';
 import { fetchOddsPapi, getOddsPapiKey } from '../model/oddspapi';
 import { usePrediction } from '../state/PredictionContext';
 import { C, S } from '../theme';
 
-const DEFAULT_BOOKS = ['pinnacle', 'bet365', 'betway', 'betrivers', 'draftkings'];
 
 function fmtWhen(iso: string): string {
   const d = new Date(iso);
@@ -27,8 +27,8 @@ function fmtWhen(iso: string): string {
 
 export default function BetsScreen() {
   const { calibrationMode, oddsEvents, setOddsEvents } = usePrediction();
-  const [books, setBooks] = useState<Set<string>>(new Set(DEFAULT_BOOKS));
-  const [bankroll, setBankroll] = useState(100);
+  const [balances, setBalances] = useState<Record<string, number>>(DEFAULT_BALANCES);
+  const books = useMemo(() => fundedBooks(balances), [balances]);
   const [hasPapi, setHasPapi] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +66,8 @@ export default function BetsScreen() {
 
   useEffect(() => {
     (async () => {
-      const [b, br, k] = await Promise.all([getMyBooks(), getBankroll(), getOddsPapiKey()]);
-      if (b && b.length) setBooks(new Set(b));
-      setBankroll(br);
+      const [bal, k] = await Promise.all([getTrackedBalances(), getOddsPapiKey()]);
+      setBalances(bal);
       setHasPapi(!!k);
       // Phone alert link: the priced match rides in the URL, so no odds request.
       const alert = decodeAlert(typeof params.alert === 'string' ? params.alert : null);
@@ -89,9 +88,9 @@ export default function BetsScreen() {
   const rows = useMemo(
     () =>
       oddsEvents.map((e) =>
-        buildBetRow(e, { myBooks: books, bestOf: bestOf[e.id] ?? 3, bankroll, calibration: calibrationMode, now }),
+        buildBetRow(e, { myBooks: books, bestOf: bestOf[e.id] ?? 3, bankroll: 0, calibration: calibrationMode, now, balances }),
       ),
-    [oddsEvents, books, bestOf, bankroll, calibrationMode, now],
+    [oddsEvents, books, balances, bestOf, calibrationMode, now],
   );
   const upcoming = rows.filter((r) => !r.started);
   const bets = upcoming.filter((r) => r.bet);
@@ -112,7 +111,7 @@ export default function BetsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={S.h1}>Bets</Text>
             <Text style={S.faint}>
-              {updated ? `Updated ${fmtWhen(updated)}` : 'Loading odds'} · ${bankroll} per book
+              {updated ? `Updated ${fmtWhen(updated)}` : 'Loading odds'} · {fundsLine(balances)}
             </Text>
           </View>
           <Pressable style={st.refresh} onPress={() => void load(true)} disabled={loading} accessibilityLabel="Refresh odds">
@@ -120,13 +119,13 @@ export default function BetsScreen() {
           </Pressable>
         </View>
         {!hasPapi && (
-          <Text style={[S.faint, { marginBottom: 12 }]}>Pinnacle prices only. Add an OddsPapi key in More to price all 5 books.</Text>
+          <Text style={[S.faint, { marginBottom: 12 }]}>Pinnacle prices only, as a reference. Add an OddsPapi key in More to price the books you can bet at.</Text>
         )}
 
         <View style={st.summary}>
           <Text style={st.sumBig}>{bets.length}</Text>
           <Text style={st.sumText}>
-            {bets.length === 1 ? 'bet' : 'bets'} to review{bets.length > 0 ? ` · ${fmtMoney(total)} total` : ''}
+            {bets.length === 1 ? 'bet' : 'bets'} to review{bets.length > 0 ? ` · ${fmtDollars(total)} total` : ''}
           </Text>
         </View>
 
@@ -155,12 +154,23 @@ export default function BetsScreen() {
           key={`${openRow.event.id}|${open?.side}`}
           row={openRow}
           pick={openPick}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            setOpen(null);
+            void getTrackedBalances().then(setBalances); // an approve just moved money
+          }}
           onBestOf={(n) => setBestOf((m) => ({ ...m, [openRow.event.id]: n }))}
         />
       )}
     </SafeAreaView>
   );
+}
+
+const SHORT: Record<string, string> = { bet365: 'b365', betway: 'Betway', betrivers: 'BetRivers', pinnacle: 'Pinnacle', draftkings: 'DK' };
+function fundsLine(b: Record<string, number>): string {
+  const parts = Object.entries(b)
+    .filter(([, v]) => v >= 1)
+    .map(([k, v]) => `${SHORT[k] ?? k} $${Math.floor(v)}`);
+  return parts.length ? parts.join(' · ') : 'No money at any book (More)';
 }
 
 function Fold({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
@@ -229,7 +239,7 @@ function MatchCard({ row, onOpen }: { row: BetRow; onOpen: (side: 'home' | 'away
               {b.book.title} · +{fmtPct(b.roi, 0)} edge
             </Text>
           </View>
-          <Text style={st.slipStake}>{fmtMoney(b.stake)}</Text>
+          <Text style={st.slipStake}>{fmtDollars(b.stake)}</Text>
         </Pressable>
       ) : (
         <Text style={st.pass}>{row.reason}</Text>
