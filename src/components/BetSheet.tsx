@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLinks';
 import { appendBetDecision } from '../model/betLog';
+import { addApprovedBet } from '../model/clv';
 import { fmtAmerican, type BetRow, type SidePick } from '../model/betBoard';
 import { fmtMoney, fmtPct } from '../model/kelly';
 import { C } from '../theme';
@@ -59,6 +60,19 @@ export function BetSheet({
     setDecided('APPROVE');
     if (link) await open(link.url); // inside the tap, so the browser allows the new tab
     await record('APPROVE');
+    const pin = e.bookmakers.find((b) => b.key === 'pinnacle');
+    await addApprovedBet({
+      eventId: e.id,
+      commenceTime: e.commenceTime,
+      homeTeam: e.homeTeam,
+      awayTeam: e.awayTeam,
+      side: pick.side,
+      book: pick.book.key,
+      american: pick.american,
+      stake: isBet ? pick.stake : null,
+      modelP: pick.p,
+      pinAtBet: pin ? (pick.side === 'home' ? pin.home : pin.away) : null,
+    });
   };
   const skip = async () => {
     await record('SKIP');
@@ -113,6 +127,7 @@ export function BetSheet({
             <Text style={st.done}>
               Approved. Confirm {isBet ? fmtMoney(pick.stake) : 'your stake'} at {fmtAmerican(pick.american)} on {pick.book.title}.
             </Text>
+            <Text style={st.hint}>Logged for CLV. If you got a different price or skipped it, fix it in More, CLV.</Text>
             <View style={st.links}>
               {link && (
                 <Pressable onPress={() => void open(link.url)} hitSlop={8}>
