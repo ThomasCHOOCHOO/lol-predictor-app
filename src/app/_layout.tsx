@@ -58,7 +58,7 @@ const toolOptions = (title: string) => ({
 export default function RootLayout() {
   return (
     <PredictionProvider>
-      <StatusBar style="light" />
+      <StatusBar style={C.light ? "dark" : "light"} />
       <Tabs
         screenOptions={{
           headerShown: false,
