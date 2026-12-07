@@ -6,6 +6,19 @@ import type { CalibrationMode, PredictionResult } from '../model/types';
 export type KellySide = 'blue' | 'red';
 export type ProbMode = 'map' | 'series';
 
+/** The book and match a Kelly sizing came from (Odds tab tap). Drives APPROVE / SKIP. */
+export interface BetTarget {
+  bookKey: string;
+  bookTitle: string;
+  /** home = blue, away = red (the Odds tab predicts home as blue). */
+  homeTeam: string;
+  awayTeam: string;
+  matchUrl: string | null;
+  homeSlip: string | null;
+  awaySlip: string | null;
+  commenceTime: string;
+}
+
 const CALIBRATION_MODE_KEY = 'calibration_mode_v1';
 
 interface PredictionState {
@@ -37,6 +50,9 @@ interface PredictionState {
   /** Last odds fetch from the Odds tab, shared so the Derivatives tab can build legs from it. */
   oddsEvents: OddsEvent[];
   setOddsEvents: (e: OddsEvent[]) => void;
+  /** Book + match for the current Kelly sizing; null when odds were typed by hand. */
+  betTarget: BetTarget | null;
+  setBetTarget: (t: BetTarget | null) => void;
 }
 
 const Ctx = createContext<PredictionState | null>(null);
@@ -52,6 +68,7 @@ export function PredictionProvider({ children }: { children: ReactNode }) {
   const [pinBlue, setPinBlue] = useState<number | null>(null);
   const [pinRed, setPinRed] = useState<number | null>(null);
   const [oddsEvents, setOddsEvents] = useState<OddsEvent[]>([]);
+  const [betTarget, setBetTarget] = useState<BetTarget | null>(null);
 
   // Restore the persisted calibration mode (default 'standard' on first run).
   useEffect(() => {
@@ -68,6 +85,7 @@ export function PredictionProvider({ children }: { children: ReactNode }) {
     setResultState(r);
     setPinBlue(null);
     setPinRed(null);
+    setBetTarget(null);
   }, []);
 
   // Flipping the calibration toggle invalidates the current prediction —
@@ -77,12 +95,13 @@ export function PredictionProvider({ children }: { children: ReactNode }) {
     setResultState(null);
     setPinBlue(null);
     setPinRed(null);
+    setBetTarget(null);
     void AsyncStorage.setItem(CALIBRATION_MODE_KEY, m);
   }, []);
 
   return (
     <Ctx.Provider
-      value={{ result, setResult, calibrationMode, setCalibrationMode, kellySide, setKellySide, probMode, setProbMode, bestOf, setBestOf, oddsText, setOddsText, bankrollText, setBankrollText, pinBlue, setPinBlue, pinRed, setPinRed, oddsEvents, setOddsEvents }}
+      value={{ result, setResult, calibrationMode, setCalibrationMode, kellySide, setKellySide, probMode, setProbMode, bestOf, setBestOf, oddsText, setOddsText, bankrollText, setBankrollText, pinBlue, setPinBlue, pinRed, setPinRed, oddsEvents, setOddsEvents, betTarget, setBetTarget }}
     >
       {children}
     </Ctx.Provider>
