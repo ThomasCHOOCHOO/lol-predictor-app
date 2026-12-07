@@ -76,12 +76,13 @@ function dateStr(d: Date): string {
 }
 
 /** Price for one outcome player, or null when inactive / missing / invalid. */
-function outcomePrice(outcome: any): { price: number | null; changedAt: string | null } {
+function outcomePrice(outcome: any): { price: number | null; changedAt: string | null; betslip: string | null } {
   const player = outcome?.players?.['0'];
-  if (!player || player.active === false) return { price: null, changedAt: null };
+  if (!player || player.active === false) return { price: null, changedAt: null, betslip: null };
   return {
     price: numOrNull(player.price),
     changedAt: typeof player.changedAt === 'string' ? player.changedAt : null,
+    betslip: typeof player.betslip === 'string' ? player.betslip : null,
   };
 }
 
@@ -103,6 +104,9 @@ function parseBook(slug: string, entry: any): BookmakerOdds | null {
     away: p2.price,
     lastUpdate: stamps.length > 0 ? stamps[stamps.length - 1] : null,
     source: 'oddspapi',
+    matchUrl: typeof entry.fixturePath === 'string' ? entry.fixturePath : null,
+    homeSlip: p1.betslip,
+    awaySlip: p2.betslip,
   };
 }
 

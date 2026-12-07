@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import React, { useMemo } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import React, { useMemo, useState } from 'react';
+import { Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KELLY_CAVEAT, agreementAdjust, binNForP, fmtMoney, fmtPct, kelly, parseOddsInput, recommendKelly } from '../model/kelly';
 import { MODEL_VERSION } from '../model/artifacts';
 import { seriesConversion } from '../model/predict';
-import { usePrediction, type KellySide } from '../state/PredictionContext';
+import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLinks';
+import { appendBetDecision } from '../model/betLog';
+import { usePrediction, type BetTarget, type KellySide } from '../state/PredictionContext';
 import { C, S } from '../theme';
 
 export default function KellyScreen() {
-  const { result, kellySide, setKellySide, oddsText, setOddsText, bankrollText, setBankrollText, pinBlue, pinRed, probMode, bestOf, calibrationMode } = usePrediction();
+  const { result, kellySide, setKellySide, oddsText, setOddsText, bankrollText, setBankrollText, pinBlue, pinRed, probMode, bestOf, calibrationMode, betTarget } = usePrediction();
 
   // Effective probability for the chosen side: in pre-draft Series mode the
   // bet is a series bet, so use the series-converted prob (built from the
@@ -55,6 +58,8 @@ export default function KellyScreen() {
           : '')
     : '';
 
+  const stakeAmount = (frac: number): number | null =>
+    k && hasBankroll ? Math.max(0, k.fStar * frac) * bankroll : null;
   const stake = (frac: number) =>
     k && hasBankroll ? fmtMoney(Math.max(0, k.fStar * frac) * bankroll) : '—';
 
@@ -180,6 +185,20 @@ export default function KellyScreen() {
               </View>
             )}
 
+            {k && k.bet && betTarget && parsedOdds && sideName && finalFrac !== null && (
+              <BetTicket
+                key={`${betTarget.bookKey}|${betTarget.homeTeam}|${betTarget.awayTeam}|${kellySide}|${parsedOdds.american}`}
+                target={betTarget}
+                side={kellySide === 'blue' ? 'home' : 'away'}
+                sideName={sideName}
+                american={parsedOdds.american}
+                modelP={k.p}
+                edge={k.edge}
+                kellyLabel={finalFrac === 1 ? 'Full Kelly' : finalFrac === 0.5 ? 'Half Kelly' : 'Quarter Kelly'}
+                stake={stakeAmount(finalFrac)}
+              />
+            )}
+
             <View style={[S.card, { borderColor: C.amber }]}>
               <Text style={[S.body, { color: C.amber, fontWeight: '600', marginBottom: 4 }]}>⚠️ Read this</Text>
               <Text style={S.dim}>{KELLY_CAVEAT}</Text>
@@ -188,6 +207,140 @@ export default function KellyScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Per-bet APPROVE / SKIP. APPROVE only opens the book (bet slip, match page,
+ * or book home); the user enters the stake and confirms at the book. The app
+ * never places a bet.
+ */
+function BetTicket({ target, side, sideName, american, modelP, edge, kellyLabel, stake }: {
+  target: BetTarget;
+  side: 'home' | 'away';
+  sideName: string;
+  american: number;
+  modelP: number;
+  edge: number;
+  kellyLabel: string;
+  stake: number | null;
+}) {
+  const [decided, setDecided] = useState<'APPROVE' | 'SKIP' | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const link = resolveBetLink(target.bookKey, target, side);
+
+  const amText = `${american > 0 ? '+' : ''}${american}`;
+  // Checked once per ticket (the parent keys the ticket by pick, so a new pick remounts it).
+  const [started] = useState(
+    () => !!target.commenceTime && new Date(target.commenceTime).getTime() <= Date.now(),
+  );
+  const match = `${target.homeTeam} vs ${target.awayTeam}`;
+
+  const record = (decision: 'APPROVE' | 'SKIP') =>
+    appendBetDecision({
+      ts: new Date().toISOString(),
+      decision,
+      book: target.bookKey,
+      match,
+      side: sideName,
+      american,
+      modelP,
+      edge,
+      kellyLabel,
+      stake: stake !== null ? Math.round(stake * 100) / 100 : null,
+      linkKind: link?.kind ?? null,
+    });
+
+  // Web: new tab, so the app stays open (and the call stays inside the tap,
+  // so popup blockers allow it). Native: hand off to the browser / book app.
+  const open = async (url: string) => {
+    setOpenError(null);
+    try {
+      if (Platform.OS === 'web') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch {
+      setOpenError(`Could not open ${url}`);
+    }
+  };
+
+  const approve = async () => {
+    setDecided('APPROVE');
+    // Open first: the browser only allows a new tab inside the tap itself.
+    if (link) await open(link.url);
+    await record('APPROVE');
+  };
+
+  const skip = async () => {
+    setDecided('SKIP');
+    await record('SKIP');
+  };
+
+  const home = ONTARIO_BOOK_HOME[target.bookKey];
+
+  return (
+    <View style={[S.card, { borderColor: C.green }]}>
+      <Text style={S.label}>Bet ticket</Text>
+      <Text style={[S.h2, { marginBottom: 4 }]}>
+        {sideName} {amText} at {target.bookTitle}
+      </Text>
+      <Text style={[S.dim, { marginBottom: 4 }]}>
+        {match} · model {fmtPct(modelP, 1)} · edge +{fmtPct(edge)}
+      </Text>
+      <Text style={[S.body, { marginBottom: 8 }]}>
+        Stake: {stake !== null ? fmtMoney(stake) : 'enter a bankroll above'} ({kellyLabel})
+      </Text>
+      {edge < 0.05 ? (
+        <Text style={[S.body, { color: C.amber, marginBottom: 8 }]}>
+          ⚠ Edge is under your 5% alert bar.
+        </Text>
+      ) : modelP < 0.5 && edge > 0.2 ? (
+        <Text style={[S.body, { color: C.amber, marginBottom: 8 }]}>
+          ⚠ Underdog edge over 20%: your rule says skip these.
+        </Text>
+      ) : null}
+      {started ? (
+        <Text style={[S.body, { color: C.amber, marginBottom: 8 }]}>
+          ⚠ Match start time has passed. This price may be stale or in-play; re-check before betting.
+        </Text>
+      ) : null}
+      {link ? (
+        <Text style={[S.faint, { marginBottom: 10 }]}>{betLinkNote(link.kind)}</Text>
+      ) : (
+        <Text style={[S.faint, { marginBottom: 10 }]}>No link for this book. Place it by hand if you approve.</Text>
+      )}
+      {decided === null ? (
+        <View style={[S.row, { gap: 8 }]}>
+          <Pressable style={[S.btn, { flex: 1, backgroundColor: C.green }]} onPress={() => void approve()}>
+            <Text style={S.btnText}>APPROVE{link ? ` · open ${target.bookTitle}` : ''}</Text>
+          </Pressable>
+          <Pressable style={[S.btn, { flex: 1, backgroundColor: C.card2 }]} onPress={() => void skip()}>
+            <Text style={[S.btnText, { color: C.text }]}>SKIP</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <Text style={[S.body, { fontWeight: '700', color: decided === 'APPROVE' ? C.green : C.dim }]}>
+            {decided === 'APPROVE'
+              ? `Approved. Confirm ${stake !== null ? fmtMoney(stake) : 'the stake'} at ${amText} on ${target.bookTitle}; if the price moved, re-check here first.`
+              : 'Skipped.'}
+          </Text>
+          {decided === 'APPROVE' && link && (
+            <Pressable onPress={() => void open(link.url)} style={{ marginTop: 8 }}>
+              <Text style={{ color: C.blue }}>Open {target.bookTitle} again</Text>
+            </Pressable>
+          )}
+          {decided === 'APPROVE' && link && link.kind !== 'book' && home && (
+            <Pressable onPress={() => void open(home)} style={{ marginTop: 6 }}>
+              <Text style={{ color: C.blue }}>Link not working? Open {target.bookTitle} Ontario home</Text>
+            </Pressable>
+          )}
+        </>
+      )}
+      {openError && <Text style={[S.faint, { color: C.red, marginTop: 6 }]}>{openError}</Text>}
+    </View>
   );
 }
 
