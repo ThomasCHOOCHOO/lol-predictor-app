@@ -93,16 +93,20 @@ One-time setup: repo **Settings → Pages → Source: GitHub Actions**.
   raw features) + isotonic calibration maps. Used by the Live tab.
 
 The app reads `model_version` / `snapshot_date` / `current_patch` from the JSON
-— nothing is hardcoded. **To refresh the model** (new retrain, new patch):
-re-copy `phone_artifacts.json` over `src/data/phone_artifacts.json`, restart
-Expo, and re-run the parity check below.
+— nothing is hardcoded. **To refresh the model**: in the model repo run
+`py -3.13 src\pipeline.py --to-app` (it writes `src/data/phone_artifacts.json`
+here), then `npm run parity`, restart Expo, and commit. Pushing to `main`
+deploys, so the new file is live only once it is merged.
 
 ## Parity validation (TS vs Python CLI)
 
-`node scripts/parity_check.mjs` compiles `src/model/*.ts` and diffs the TS
-inference against `scripts/parity_ref.py`, which mirrors the TS math in Python
-**and** runs the real `src/predict.py::predict_game` CLI code path
-(using the venv Python). The TS side uses `elo_raw` so it matches the CLI,
+`npm run parity` (`node scripts/parity_check.mjs`) compiles `src/model/*.ts`
+and diffs the TS inference against `scripts/parity_ref.py`, which mirrors the
+TS math in Python (including the v1.4.0 region offsets, `elo_diff_adj`)
+**and** runs the real `src/predict.py::predict_game` CLI code path from
+`../lol-worlds-model` (or `MODEL_REPO`). Python is `PYTHON`, else
+`py -3.13` on Windows, else `python3`. A CLI gap means the model repo and the
+app hold different artifacts: run the model repo's pipeline with `--to-app`. The TS side uses `elo_raw` so it matches the CLI,
 which predicts from raw snapshot Elo; the app itself defaults to
 roster-adjusted `elo`.
 
