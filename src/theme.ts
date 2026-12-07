@@ -15,16 +15,16 @@ type Palette = {
 
 export const PALETTES: Record<string, Palette> = {
   navy: {
-    bg: '#0F1E3D', card: '#18294F', card2: '#22366A', border: '#2D4380', text: '#F4F7FF', dim: '#AFBCE0', faint: '#7F8DB8',
+    bg: '#0F1E3D', card: '#18294F', card2: '#22366A', border: '#2D4380', text: '#F4F7FF', dim: '#AFBCE0', faint: '#8895C0',
     blue: '#7DB4FF', red: '#FF7A7A', green: '#3BE39B', amber: '#FFC857', gray: '#8E9AC0', onGreen: '#052417', light: false,
   },
   violet: {
-    bg: '#1C1238', card: '#2A1C52', card2: '#36266A', border: '#47358A', text: '#F7F3FF', dim: '#C2B5E8', faint: '#8F81BF',
+    bg: '#1C1238', card: '#2A1C52', card2: '#36266A', border: '#47358A', text: '#F7F3FF', dim: '#C2B5E8', faint: '#9A8CC8',
     blue: '#8FB8FF', red: '#FF7A90', green: '#2EE6C5', amber: '#F5C451', gray: '#9A8FC2', onGreen: '#05261F', light: false,
   },
   light: {
-    bg: '#EEF2FB', card: '#FFFFFF', card2: '#E3E9F7', border: '#D3DBEE', text: '#0F1B33', dim: '#4C5A78', faint: '#7A86A3',
-    blue: '#2F5BFF', red: '#E5484D', green: '#12B76A', amber: '#C77700', gray: '#6B7690', onGreen: '#FFFFFF', light: true,
+    bg: '#EEF2FB', card: '#FFFFFF', card2: '#E3E9F7', border: '#D3DBEE', text: '#0F1B33', dim: '#4C5A78', faint: '#5F6B85',
+    blue: '#2F5BFF', red: '#C42B31', green: '#0A7F4F', amber: '#9A5800', gray: '#6B7690', onGreen: '#FFFFFF', light: true,
   },
 };
 
