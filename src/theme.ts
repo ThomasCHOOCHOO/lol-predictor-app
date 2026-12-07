@@ -39,6 +39,18 @@ export const PALETTES: Record<string, Palette> = {
     bg: '#F7DEFD', card: '#FFFFFF', card2: '#F5D4FD', border: '#E6C3EE', text: '#26102C', dim: '#75567C', faint: '#745A7A',
     blue: '#2055E1', red: '#C2152F', green: '#00723F', amber: '#945101', gray: '#6B5E6E', onGreen: '#FFFFFF', light: true,
   },
+  grape: {
+    bg: '#7A2AB9', card: '#540985', card2: '#6817A1', border: '#8C3FCE', text: '#FFFFFF', dim: '#D8C9EC', faint: '#D7C4EE',
+    blue: '#7DCFFE', red: '#FF9F9F', green: '#4AEFA7', amber: '#FFD16B', gray: '#D2C6E2', onGreen: '#002A18', light: false,
+  },
+  sunset: {
+    bg: '#B93917', card: '#862001', card2: '#A12905', border: '#CE4D2D', text: '#FFFFFF', dim: '#FEDED5', faint: '#FEDED5',
+    blue: '#7DCFFE', red: '#FF9F9F', green: '#70EC90', amber: '#FFD16B', gray: '#FEDED5', onGreen: '#062911', light: false,
+  },
+  mint: {
+    bg: '#C7F9E1', card: '#FFFFFF', card2: '#B4F6D8', border: '#9FE6C7', text: '#002115', dim: '#397059', faint: '#43715D',
+    blue: '#255CE8', red: '#C92035', green: '#057743', amber: '#9C5603', gray: '#586D63', onGreen: '#FFFFFF', light: true,
+  },
 };
 
 export const THEME = process.env.EXPO_PUBLIC_THEME && PALETTES[process.env.EXPO_PUBLIC_THEME] ? process.env.EXPO_PUBLIC_THEME : 'navy';
