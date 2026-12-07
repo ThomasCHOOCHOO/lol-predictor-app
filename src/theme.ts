@@ -28,7 +28,7 @@ export const PALETTES: Record<string, Palette> = {
   },
 };
 
-export const THEME = 'navy';
+export const THEME = 'light';
 export const C: Palette = PALETTES[THEME];
 
 export const S = StyleSheet.create({
