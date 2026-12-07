@@ -11,6 +11,7 @@
  *   node scripts/feed_probe.mjs --match <id>    # every game of a match
  *   node scripts/feed_probe.mjs --game <id>     # one game
  *   node scripts/feed_probe.mjs --live          # any live game: lag check
+ *   add --full to also page every frame of each game (slow)
  *
  * Writes reports/feed_probe/<gameId>.json (full frame timeline + details
  * samples) and prints a short summary per game.
@@ -31,13 +32,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const feedTime = (ms) => new Date(Math.floor(ms / 10000) * 10000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 async function gw(path) {
-  const r = await fetch(`${GW}${path}${path.includes('?') ? '&' : '?'}hl=en-US`, { headers: { 'x-api-key': KEY } });
+  const r = await fetch(`${GW}${path}${path.includes('?') ? '&' : '?'}hl=en-US`, { headers: { 'x-api-key': KEY }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`gw ${path} -> ${r.status}`);
   return r.json();
 }
 async function feed(kind, gameId, startingTime) {
   const q = startingTime ? `?startingTime=${startingTime}` : '';
-  const r = await fetch(`${FEED}${kind}/${gameId}${q}`);
+  const r = await fetch(`${FEED}${kind}/${gameId}${q}`, { signal: AbortSignal.timeout(15000) });
   if (r.status === 204) return { status: 204, body: null };
   if (!r.ok) return { status: r.status, body: null };
   return { status: r.status, body: await r.json() };
@@ -62,27 +63,37 @@ async function probeGame(gameId) {
   console.log(`  blue picks: ${picks('blue').join(' ')}`);
   console.log(`  red  picks: ${picks('red').join(' ')}`);
 
-  // Page forward through the whole game.
-  const frames = [...hf];
-  let cur = Math.floor(ts(hf.at(-1)) / 10000) * 10000 + 10000;
-  for (let i = 0; i < 600; i++) {
-    const w = await feed('window', gameId, feedTime(cur));
+  // Spot checks: the exact request the app makes at game minute m
+  // (startingTime = start + m min, floored to 10 s). Fast: one call each.
+  const spot = {};
+  for (const m of [10, 15, 20, 25, 30, 35, 40, 45]) {
+    const st = feedTime(startMs + m * 60000);
+    let w;
+    try { w = await feed('window', gameId, st); } catch (e) { w = { status: String(e.name), body: null }; }
     const fr = w.body?.frames ?? [];
-    if (!fr.length) break;
-    const newest = ts(fr.at(-1));
-    for (const f of fr) if (ts(f) > ts(frames.at(-1))) frames.push(f);
-    if (fr.some((f) => f.gameState === 'finished')) break;
-    cur = Math.max(cur + 10000, Math.floor(newest / 10000) * 10000 + 10000);
-    await sleep(150);
+    const f = fr.at(-1);
+    spot[m] = fr;
+    console.log(`  t=${String(m).padStart(2)} ${st}: HTTP ${w.status}, ${fr.length} frames${f ? `, ${f.rfc460Timestamp} ${f.gameState}, clock ${((ts(f) - startMs) / 60000).toFixed(1)} min, blue ${JSON.stringify(team(f.blueTeam))} red ${JSON.stringify(team(f.redTeam))}` : ''}`);
+    if (f?.gameState === 'finished') break;
   }
-  const at = (min) => frames.find((f) => ts(f) - startMs >= min * 60000);
-  console.log(`  paged: ${frames.length} frames, last state ${frames.at(-1)?.gameState}, span ${((ts(frames.at(-1)) - startMs) / 60000).toFixed(1)} min`);
-  for (const m of [10, 15, 20, 25]) {
-    const f = at(m);
-    if (f) console.log(`  t=${m}: blue ${JSON.stringify(team(f.blueTeam))} red ${JSON.stringify(team(f.redTeam))}`);
+
+  // Optional full timeline (slow: ~1 request per 10 s of game).
+  const frames = [...hf];
+  if (process.argv.includes('--full')) {
+    let cur = Math.floor(ts(hf.at(-1)) / 10000) * 10000 + 10000;
+    for (let i = 0; i < 600; i++) {
+      const w = await feed('window', gameId, feedTime(cur));
+      const fr = w.body?.frames ?? [];
+      if (!fr.length) break;
+      const newest = ts(fr.at(-1));
+      for (const f of fr) if (ts(f) > ts(frames.at(-1))) frames.push(f);
+      if (fr.some((f) => f.gameState === 'finished')) break;
+      cur = Math.max(cur + 10000, Math.floor(newest / 10000) * 10000 + 10000);
+      if (i % 20 === 0) process.stdout.write(`  paging ${((cur - startMs) / 60000).toFixed(0)} min\r`);
+    }
+    console.log(`  full: ${frames.length} frames, last state ${frames.at(-1)?.gameState}, span ${((ts(frames.at(-1)) - startMs) / 60000).toFixed(1)} min`);
   }
-  const last = frames.at(-1);
-  console.log(`  final: blue ${JSON.stringify(team(last.blueTeam))} red ${JSON.stringify(team(last.redTeam))}`);
+  const at = (min) => spot[min]?.at(-1) ?? frames.find((f) => ts(f) - startMs >= min * 60000);
 
   // Details sample at 15 min.
   const t15 = at(15);
@@ -91,7 +102,7 @@ async function probeGame(gameId) {
   console.log(`  details @15: HTTP ${det.status}, ${dp.length} participants${dp[0] ? `, p1 keys: ${Object.keys(dp[0]).join(',')}` : ''}`);
 
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, `${gameId}.json`), JSON.stringify({ gameId, gameMetadata: meta, startMs, frames, details15: det.body }, null, 0));
+  writeFileSync(join(OUT, `${gameId}.json`), JSON.stringify({ gameId, gameMetadata: meta, startMs, head: hf, spot, frames, details15: det.body }, null, 0));
   console.log(`  wrote reports/feed_probe/${gameId}.json`);
 }
 
