@@ -152,6 +152,7 @@ function StatCell({ label, blue, red }: { label: string; blue: string; red: stri
 export default function LiveScreen() {
   const { result: ctxResult, calibrationMode } = usePrediction();
   const [matches, setMatches] = useState<LiveMatch[]>([]);
+  const [showOcr, setShowOcr] = useState(false);
   const [upcoming, setUpcoming] = useState<UpcomingMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -621,24 +622,6 @@ export default function LiveScreen() {
                 No upcoming Worlds matches found — check back closer to the next round.
               </Text>
             )}
-            <View style={S.card}>
-              <Text style={S.label}>Stream OCR fallback (optional)</Text>
-              <Text style={[S.dim, { marginBottom: 8 }]}>
-                Worker URL, e.g. http://localhost:8787/snapshot (on your phone use your PC&apos;s LAN
-                IP). Used only when the data feed goes stale.
-              </Text>
-              <TextInput
-                style={S.input}
-                value={ocrUrlInput}
-                onChangeText={setOcrUrlInput}
-                placeholder="http://localhost:8787/snapshot"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Pressable style={[S.btn, { marginTop: 8 }]} onPress={saveOcrUrl}>
-                <Text style={S.btnText}>{ocrUrl ? 'Saved ✓' : 'Save OCR URL'}</Text>
-              </Pressable>
-            </View>
             {matches.map((m) => (
               <Pressable key={m.matchId} style={S.card} onPress={() => void selectMatch(m)}>
                 <Text style={S.label}>{m.league}</Text>
@@ -651,6 +634,29 @@ export default function LiveScreen() {
                 </Text>
               </Pressable>
             ))}
+            <Pressable onPress={() => setShowOcr((v) => !v)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={S.faint}>{showOcr ? 'Hide' : 'Show'} stream OCR fallback{ocrUrl ? ' (saved)' : ''}</Text>
+            </Pressable>
+            {showOcr && (
+              <View style={S.card}>
+                <Text style={S.label}>Stream OCR fallback (optional)</Text>
+                <Text style={[S.dim, { marginBottom: 8 }]}>
+                  Worker URL, e.g. http://localhost:8787/snapshot (on your phone use your PC&apos;s LAN
+                  IP). Used only when the data feed goes stale.
+                </Text>
+                <TextInput
+                  style={S.input}
+                  value={ocrUrlInput}
+                  onChangeText={setOcrUrlInput}
+                  placeholder="http://localhost:8787/snapshot"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Pressable style={[S.btn, { marginTop: 8 }]} onPress={saveOcrUrl}>
+                  <Text style={S.btnText}>{ocrUrl ? 'Saved ✓' : 'Save OCR URL'}</Text>
+                </Pressable>
+              </View>
+            )}
           </>
         )}
 

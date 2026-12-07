@@ -77,7 +77,7 @@ export default function KellyScreen() {
             <Text style={[S.dim, { marginTop: 6, marginBottom: 12 }]}>
               Run a prediction on the Predict tab first — Kelly needs the model&apos;s win probability.
             </Text>
-            <Pressable style={S.btn} onPress={() => router.replace('/')}>
+            <Pressable style={S.btn} onPress={() => router.replace('/predict')}>
               <Text style={S.btnText}>Go to Predict</Text>
             </Pressable>
           </View>
