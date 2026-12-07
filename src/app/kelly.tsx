@@ -7,6 +7,7 @@ import { MODEL_VERSION } from '../model/artifacts';
 import { seriesConversion } from '../model/predict';
 import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLinks';
 import { appendBetDecision } from '../model/betLog';
+import { addApprovedBet } from '../model/clv';
 import { usePrediction, type BetTarget, type KellySide } from '../state/PredictionContext';
 import { C, S } from '../theme';
 
@@ -271,6 +272,18 @@ function BetTicket({ target, side, sideName, american, modelP, edge, kellyLabel,
     // Open first: the browser only allows a new tab inside the tap itself.
     if (link) await open(link.url);
     await record('APPROVE');
+    await addApprovedBet({
+      eventId: '',
+      commenceTime: target.commenceTime,
+      homeTeam: target.homeTeam,
+      awayTeam: target.awayTeam,
+      side,
+      book: target.bookKey,
+      american,
+      stake: stake !== null ? Math.round(stake * 100) / 100 : null,
+      modelP,
+      pinAtBet: null,
+    });
   };
 
   const skip = async () => {

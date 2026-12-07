@@ -6,6 +6,7 @@ import { getBankroll, setBankroll } from '../model/settings';
 import { C, S } from '../theme';
 
 const TOOLS: { href: Href; title: string; sub: string }[] = [
+  { href: '/clv', title: 'CLV', sub: 'Did your prices beat Pinnacle\'s close?' },
   { href: '/odds', title: 'All odds', sub: 'Every book, API keys, pinned books, arbs, screenshot import' },
   { href: '/kelly', title: 'Kelly calculator', sub: 'Size any price by hand' },
   { href: '/parlay', title: 'Derivatives', sub: 'Maps, handicaps, parlays, simulation' },
