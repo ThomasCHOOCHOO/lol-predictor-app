@@ -349,6 +349,10 @@ export interface WindowData {
    *  with complete participant data. Null when the feed omits participants
    *  or roles — variant A shadow comparison is then unavailable. */
   roleGold: RoleGoldDiff | null;
+  /** Game start (first frame of the game), for the game clock. Null if unknown. */
+  gameStartMs: number | null;
+  /** gameMetadata.patchVersion, e.g. "15.19.xxx". */
+  patch: string | null;
 }
 
 const ROLE_KEY: Record<string, keyof RoleGoldDiff> = {
@@ -418,39 +422,201 @@ function latestRoleGold(rawFrames: any[], meta: any): RoleGoldDiff | null {
   return null;
 }
 
-/** Latest window frames for a game + picks from gameMetadata. Empty arrays on any failure. */
-export async function fetchWindow(gameId: string): Promise<WindowData> {
-  const empty: WindowData = { frames: [], bluePicks: [], redPicks: [], roleGold: null };
+/* ---------------------------------------------------------------------
+ * Feed timing. Root cause of the "stubbed / all-zero frames" seen on
+ * Worlds 2026 games AND the live "15 min in, all stats 0" bug: a window
+ * request WITHOUT startingTime returns the first ~10 frames of the game
+ * (game start, everything 0), not the latest ones. Elapsed time computed
+ * from those 10 frames was also always ~1-2 min.
+ *
+ * Fix: pass startingTime (RFC 3339, whole 10 s, no millis).
+ *  - Live: startingTime = now - FEED_LAG_MS, floored to 10 s. The feed
+ *    runs behind real time and answers 204/empty for a time it doesn't
+ *    have yet, so on empty we back off once more.
+ *  - Game clock: the first frame of the no-startingTime window is the
+ *    game start; cached per game, minutes = latest frame ts - start.
+ *    (Includes pauses, so it can run ahead of the in-game clock after a
+ *    pause. GUESS: acceptable until a better clock source is found.)
+ * FEED_LAG_MS is a GUESS (community trackers use 45-60 s); verify on the
+ * first live game in January with scripts/feed_probe.mjs --live.
+ * ------------------------------------------------------------------- */
+export const FEED_LAG_MS = 60_000;
+const FEED_LAG_BACKOFF_MS = 120_000;
+const DETAILS = 'https://feed.lolesports.com/livestats/v1/details/';
+
+/** RFC 3339 at a whole 10 s, no millis: the format the feed accepts. */
+export function feedTime(ms: number): string {
+  const t = Math.floor(ms / 10_000) * 10_000;
+  return new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+interface GameHead {
+  startMs: number;
+  meta: any;
+}
+const headCache = new Map<string, GameHead>();
+
+/** Game start + metadata from the no-startingTime window (first frames).
+ *  Cached per game once found. Null on failure / game not loaded yet. */
+async function gameHead(gameId: string): Promise<GameHead | null> {
+  const hit = headCache.get(gameId);
+  if (hit) return hit;
   try {
     const r = await fetch(`${FEED}${encodeURIComponent(gameId)}`);
-    if (!r.ok) return empty;
+    if (!r.ok || r.status === 204) return null;
     const j = await r.json();
     const raw: any[] = j?.frames ?? [];
-    const now = Date.now();
-    const frames = raw.map((f, i) => ({
-      gameState: String(f?.gameState ?? ''),
-      timestampMs: tsMs(f, now - (raw.length - i) * 10000),
-      blueTeam: asTeam(f?.blueTeam),
-      redTeam: asTeam(f?.redTeam),
-    }));
-    const meta = j?.gameMetadata ?? {};
-    const picks = (side: 'blue' | 'red'): string[] => {
-      const parts = meta?.[`${side}TeamMetadata`]?.participantMetadata;
-      if (!Array.isArray(parts)) return [];
-      return parts.map((p: any) => String(p?.championId ?? '')).filter(Boolean);
-    };
-    return { frames, bluePicks: picks('blue'), redPicks: picks('red'), roleGold: latestRoleGold(raw, meta) };
+    if (!raw.length) return null;
+    const first = raw.find((f) => String(f?.gameState ?? '') === 'in_game') ?? raw[0];
+    const startMs = tsMs(first, NaN);
+    if (!Number.isFinite(startMs)) return null;
+    const head = { startMs, meta: j?.gameMetadata ?? {} };
+    headCache.set(gameId, head);
+    return head;
   } catch {
-    return empty;
+    return null;
   }
 }
 
-/** Elapsed game minutes from frame timestamps (first in_game frame ≈ 0:00). */
-export function elapsedMinutes(frames: LiveFrame[]): number {
+async function windowAt(gameId: string, startingTime: string): Promise<any | null> {
+  try {
+    const r = await fetch(`${FEED}${encodeURIComponent(gameId)}?startingTime=${startingTime}`);
+    if (!r.ok || r.status === 204) return null;
+    const j = await r.json();
+    return Array.isArray(j?.frames) && j.frames.length ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+function toFrames(raw: any[]): LiveFrame[] {
+  const now = Date.now();
+  return raw.map((f, i) => ({
+    gameState: String(f?.gameState ?? ''),
+    timestampMs: tsMs(f, now - (raw.length - i) * 10000),
+    blueTeam: asTeam(f?.blueTeam),
+    redTeam: asTeam(f?.redTeam),
+  }));
+}
+
+function picksOf(meta: any, side: 'blue' | 'red'): string[] {
+  const parts = meta?.[`${side}TeamMetadata`]?.participantMetadata;
+  if (!Array.isArray(parts)) return [];
+  return parts.map((p: any) => String(p?.championId ?? '')).filter(Boolean);
+}
+
+/** Latest window frames for a game + picks from gameMetadata. Empty arrays on any failure.
+ *  `nowMs` is injectable for replaying a finished game (validation). */
+export async function fetchWindow(gameId: string, nowMs: number = Date.now()): Promise<WindowData> {
+  const empty: WindowData = {
+    frames: [],
+    bluePicks: [],
+    redPicks: [],
+    roleGold: null,
+    gameStartMs: null,
+    patch: null,
+  };
+  const head = await gameHead(gameId);
+  if (!head) return empty;
+  let j = await windowAt(gameId, feedTime(nowMs - FEED_LAG_MS));
+  if (!j) j = await windowAt(gameId, feedTime(nowMs - FEED_LAG_BACKOFF_MS));
+  // Early game (feed has nothing past the head yet): the head frames ARE latest.
+  const raw: any[] = j?.frames ?? [];
+  const meta = j?.gameMetadata ?? head.meta;
+  return {
+    frames: toFrames(raw),
+    bluePicks: picksOf(meta, 'blue'),
+    redPicks: picksOf(meta, 'red'),
+    roleGold: latestRoleGold(raw, meta),
+    gameStartMs: head.startMs,
+    patch: typeof meta?.patchVersion === 'string' ? meta.patchVersion : null,
+  };
+}
+
+/* ------------------------- per-player details ------------------------- */
+
+export interface PlayerLine {
+  participantId: number;
+  side: 'blue' | 'red';
+  role: string;
+  name: string;
+  champion: string;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  goldK: number;
+  wardsPlaced: number;
+  wardsDestroyed: number;
+  items: number[];
+}
+
+/** Per-player KDA / CS / gold / wards / items at the live edge (details
+ *  endpoint). Display-only, not a model input. Empty on any failure. */
+export async function fetchPlayers(gameId: string, nowMs: number = Date.now()): Promise<PlayerLine[]> {
+  const head = await gameHead(gameId);
+  if (!head) return [];
+  const idx = new Map<number, { side: 'blue' | 'red'; role: string; name: string; champion: string }>();
+  for (const side of ['blue', 'red'] as const) {
+    const parts = head.meta?.[`${side}TeamMetadata`]?.participantMetadata;
+    if (!Array.isArray(parts)) continue;
+    for (const p of parts) {
+      idx.set(Number(p?.participantId), {
+        side,
+        role: String(p?.role ?? ''),
+        name: String(p?.summonerName ?? ''),
+        champion: String(p?.championId ?? ''),
+      });
+    }
+  }
+  for (const lag of [FEED_LAG_MS, FEED_LAG_BACKOFF_MS]) {
+    try {
+      const r = await fetch(`${DETAILS}${encodeURIComponent(gameId)}?startingTime=${feedTime(nowMs - lag)}`);
+      if (!r.ok || r.status === 204) continue;
+      const j = await r.json();
+      const frames: any[] = j?.frames ?? [];
+      const f = frames[frames.length - 1];
+      const parts: any[] = f?.participants ?? [];
+      if (!parts.length) continue;
+      return parts.map((p) => {
+        const id = Number(p?.participantId);
+        const m = idx.get(id);
+        return {
+          participantId: id,
+          side: m?.side ?? (id <= 5 ? 'blue' : 'red'),
+          role: m?.role ?? '',
+          name: m?.name ?? '',
+          champion: m?.champion ?? '',
+          level: Number(p?.level ?? 0),
+          kills: Number(p?.kills ?? 0),
+          deaths: Number(p?.deaths ?? 0),
+          assists: Number(p?.assists ?? 0),
+          cs: Number(p?.creepScore ?? 0),
+          goldK: Number(p?.totalGoldEarned ?? p?.totalGold ?? 0) / 1000,
+          wardsPlaced: Number(p?.wardsPlaced ?? 0),
+          wardsDestroyed: Number(p?.wardsDestroyed ?? 0),
+          items: Array.isArray(p?.items) ? p.items.map(Number) : [],
+        };
+      });
+    } catch {
+      /* try backoff */
+    }
+  }
+  return [];
+}
+
+/** Elapsed game minutes. With the cached game start (preferred) it is the
+ *  latest frame ts minus start; without it, falls back to the old span of
+ *  the returned frames (only right when the window covers the whole game). */
+export function elapsedMinutes(frames: LiveFrame[], gameStartMs: number | null = null): number {
   const inGame = frames.filter((f) => f.gameState === 'in_game');
   if (inGame.length === 0) return 0;
-  const t0 = inGame[0].timestampMs;
   const t1 = inGame[inGame.length - 1].timestampMs;
+  if (gameStartMs != null && Number.isFinite(gameStartMs)) {
+    return Math.max(0, (t1 - gameStartMs) / 60000);
+  }
+  const t0 = inGame[0].timestampMs;
   const byTs = Math.max(0, (t1 - t0) / 60000);
   if (byTs > 0.5) return byTs;
   // fallback: frames arrive ~10s apart
@@ -485,7 +651,7 @@ export interface LiveGameState {
  * This does NOT scrape lolesports.com — it only hardens the existing
  * livestats window feed handling.
  */
-export function snapshot(frames: LiveFrame[]): LiveGameState | null {
+export function snapshot(frames: LiveFrame[], gameStartMs: number | null = null): LiveGameState | null {
   const inGame = frames.filter((f) => f.gameState === 'in_game');
   if (inGame.length === 0) return null;
   let f: LiveFrame | null = null;
@@ -497,7 +663,7 @@ export function snapshot(frames: LiveFrame[]): LiveGameState | null {
     }
   }
   if (!f) return null;
-  const minutes = elapsedMinutes(frames);
+  const minutes = elapsedMinutes(frames, gameStartMs);
   return {
     minutes,
     bucket: bucketFor(minutes),
