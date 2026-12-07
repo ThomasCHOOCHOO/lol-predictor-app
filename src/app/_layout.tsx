@@ -77,6 +77,7 @@ export default function RootLayout() {
         <Tabs.Screen name="kelly" options={toolOptions('Kelly calculator')} />
         <Tabs.Screen name="parlay" options={toolOptions('Derivatives')} />
         <Tabs.Screen name="info" options={toolOptions('Model')} />
+        <Tabs.Screen name="clv" options={toolOptions('CLV')} />
       </Tabs>
     </PredictionProvider>
   );

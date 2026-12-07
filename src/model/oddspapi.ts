@@ -67,7 +67,7 @@ const NAME_FIXES: Record<string, string> = {
   'ok brion': 'HANJIN BRION',
 };
 
-function normalizeTeamName(name: string): string {
+export function normalizeTeamName(name: string): string {
   return NAME_FIXES[name.trim().toLowerCase()] ?? name;
 }
 
