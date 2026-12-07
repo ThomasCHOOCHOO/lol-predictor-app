@@ -10,7 +10,9 @@ import type { CalibrationMode } from './types';
  *   UNDERDOG   model p <  50%, ROI edge 5-20% only, quarter Kelly max.
  *   Bo1        always PASS.
  * ROI edge = p * decimal - 1. Pinnacle disagreement halves Kelly (floor quarter).
- * Only the user's own books are priced (best price among them).
+ * Only books with money are priced (best price among them). Stakes are Kelly x
+ * that book's tracked balance, rounded to whole dollars, never above the balance.
+ * Pinnacle is always the reference for the agreement check even with $0 there.
  */
 
 export const ALERT_EDGE = 0.05;
@@ -30,6 +32,10 @@ export interface SidePick {
   frac: 0 | 0.25 | 0.5 | 1;
   kellyLabel: string;
   stake: number;
+  /** Set when the Kelly stake was cut to the money left at this book. */
+  cappedAt: number | null;
+  /** Money at this book the stake was sized on (null = flat bankroll). */
+  balance: number | null;
   pinnacleNote: string | null;
 }
 
@@ -57,6 +63,7 @@ function pickSide(
   p: number,
   books: BookmakerOdds[],
   bankroll: number,
+  balances?: Record<string, number>,
 ): SidePick | null {
   let best: BookmakerOdds | null = null;
   for (const b of books) {
@@ -85,6 +92,15 @@ function pickSide(
     if (p < 0.5 && frac > 0.25) frac = 0.25;
   }
   const fStar = k ? Math.max(0, k.fStar) : 0;
+  // Kelly on the money at this book when balances are tracked, else the flat bankroll.
+  const bal = balances?.[best.key];
+  const roll = bal !== undefined ? bal : bankroll;
+  let stake = Math.round(fStar * frac * roll); // whole dollars
+  let cappedAt: number | null = null;
+  if (bal !== undefined && stake > Math.floor(bal)) {
+    stake = Math.floor(bal);
+    cappedAt = stake;
+  }
   return {
     side,
     team: side === 'home' ? e.homeTeam : e.awayTeam,
@@ -96,7 +112,9 @@ function pickSide(
     fStar,
     frac,
     kellyLabel: fracLabel(frac),
-    stake: Math.round(fStar * frac * bankroll * 100) / 100,
+    stake,
+    cappedAt,
+    balance: bal ?? null,
     pinnacleNote,
   };
 }
@@ -105,13 +123,21 @@ function passesRule(s: SidePick, bestOf: number): string | null {
   if (bestOf < 3) return 'Bo1, skipped by your rule';
   if (s.roi < ALERT_EDGE) return null;
   if (s.p < 0.5 && s.roi > DOG_EDGE_CAP) return 'Underdog edge over 20%, skipped by your rule';
-  if (s.stake <= 0) return null;
+  if (s.stake <= 0) return s.fStar > 0 && s.frac > 0 ? 'Stake rounds to $0, skipped' : null;
   return 'ok';
 }
 
 export function buildBetRow(
   e: OddsEvent,
-  opts: { myBooks: Set<string>; bestOf: number; bankroll: number; calibration: CalibrationMode; now: number },
+  opts: {
+    myBooks: Set<string>;
+    bestOf: number;
+    bankroll: number;
+    calibration: CalibrationMode;
+    now: number;
+    /** $ at each book: Kelly is sized on, and capped at, the chosen book's balance. */
+    balances?: Record<string, number>;
+  },
 ): BetRow {
   const started = !!e.commenceTime && new Date(e.commenceTime).getTime() <= opts.now;
   const homeM = mapOddsTeamName(e.homeTeam);
@@ -122,8 +148,8 @@ export function buildBetRow(
     return { ...base, modelOk: false, pHome: null, bet: null, home: null, away: null, reason: 'Team not in the model' };
   }
   const pHome = seriesConversion(homeM, awayM, opts.bestOf, opts.calibration).pSeries;
-  const home = pickSide(e, 'home', pHome, books, opts.bankroll);
-  const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll);
+  const home = pickSide(e, 'home', pHome, books, opts.bankroll, opts.balances);
+  const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll, opts.balances);
   if (!home && !away) {
     return { ...base, modelOk: true, pHome, bet: null, home, away, reason: 'No price at your books' };
   }
@@ -147,4 +173,9 @@ export function buildBetRow(
 
 export function fmtAmerican(a: number): string {
   return `${a > 0 ? '+' : ''}${a}`;
+}
+
+/** Stakes are whole dollars: $20, not $20.00. */
+export function fmtDollars(v: number): string {
+  return `$${Math.round(v)}`;
 }

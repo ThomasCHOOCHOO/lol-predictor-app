@@ -24,7 +24,23 @@ Kelly on the bankroll) and pushes every new BET to your phone with
 3. Actions > Bet alerts (phone push) > Run workflow (test ticked): a sample push arrives. Tap it, check the sheet opens, tap Skip (test alerts are never logged).
 
 Optional repository variables: `ALERT_BUDGET` (default 150 requests/month),
-`BANKROLL` (100), `BEST_OF` (3).
+`BANKROLL` (100), `BEST_OF` (3), `BALANCES` (default
+`{"bet365":123,"betway":117,"betrivers":80}`).
+
+## Books and stakes
+
+Odds are pulled for every book. Bets are only recommended at books with money
+(best price among them), sized as Kelly x that book's balance, rounded to
+whole dollars and never above the balance. Pinnacle is never bet while it has
+$0, but its price still drives the agree/disagree check and CLV.
+
+The app tracks the balances (More > Money at each book): approved bets come
+off, bets marked Won on the CLV screen add back stake x price, "Not placed"
+refunds. Re-enter a number after a deposit or withdrawal.
+
+The hourly job can't see the phone, so it sizes from the `BALANCES` repo
+variable (default `{"bet365":123,"betway":117,"betrivers":80}`). Tapping the
+alert opens the app, which re-sizes on the tracked balance.
 
 ## OddsPapi quota
 

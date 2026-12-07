@@ -45,6 +45,7 @@ jobs:
           ALERT_BUDGET: ${{ vars.ALERT_BUDGET }}
           BANKROLL: ${{ vars.BANKROLL }}
           BEST_OF: ${{ vars.BEST_OF }}
+          BALANCES: ${{ vars.BALANCES }}
         run: node scripts/bet_alerts.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test) && '--test' || '' }}
       - name: Save alert state
         if: always() && !(github.event_name == 'workflow_dispatch' && inputs.test)
