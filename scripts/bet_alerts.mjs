@@ -170,6 +170,7 @@ export function alertMessage(row, bestOf) {
     `${e.homeTeam} vs ${e.awayTeam} · ${fmtWhen(e.commenceTime)} Toronto · Bo${bestOf} assumed`,
   ];
   if (b.cappedAt !== null) lines.push(`Capped at your ${b.book.title} balance`);
+  if (b.alternatives?.length) lines.push(`Also: ${b.alternatives.map((a) => `${a.book} ${fmtAmerican(a.american)} $${a.stake}`).join(' · ')}`);
   lines.push('Tap for the exact stake on your tracked balance.');
   if (b.pinnacleNote) lines.push(b.pinnacleNote);
   lines.push('Check the price at the book before you confirm.');
