@@ -64,7 +64,7 @@ export function isBookUrl(bookKey: string, url: unknown): url is string {
  *     template "?coupon={pickType}|OUTCOME|{wagerAmounts}|replace" opens the slip with the
  *     pick added and no stake (verified). Feed price was within 1 cent of Ontario.
  *   - bet365: same hash route on www.on.bet365.ca. Feed price matched Ontario exactly when
- *     logged in (-175/+125). Esports is hidden logged out, so the link is unconfirmed.
+ *     logged in (-175/+125), and the rewritten link opened the match (logged in; esports is hidden logged out).
  * Returns null for a URL it cannot place, so the caller falls back.
  */
 export function toOntarioUrl(bookKey: string, url: unknown): string | null {
