@@ -1,0 +1,642 @@
+[
+{
+"pre": 0.8271,
+"minutes": 27.4,
+"state": {
+"gold_k": 2.534,
+"towers": 2,
+"inhibs_down": 2,
+"drakes": -1,
+"soul_point": 0,
+"soul": 2,
+"elder_buff": 1,
+"baron_buff": 2,
+"barons": -2
+},
+"p": 0.9894523206351229
+},
+{
+"pre": 0.2213,
+"minutes": 51.14,
+"state": {
+"gold_k": -6.434,
+"towers": -1,
+"inhibs_down": -1,
+"drakes": 1,
+"soul_point": 2,
+"soul": 2,
+"elder_buff": 1,
+"baron_buff": 1,
+"barons": -1
+},
+"p": 0.790231827134367
+},
+{
+"pre": 0.6751,
+"minutes": 48.7,
+"state": {
+"gold_k": -0.654,
+"towers": -2,
+"inhibs_down": -2,
+"drakes": -1,
+"soul_point": 2,
+"soul": -2,
+"elder_buff": 0,
+"baron_buff": -2,
+"barons": 0
+},
+"p": 0.05094510611040993
+},
+{
+"pre": 0.3064,
+"minutes": 37.95,
+"state": {
+"gold_k": -0.123,
+"towers": 1,
+"inhibs_down": 2,
+"drakes": 1,
+"soul_point": -1,
+"soul": 0,
+"elder_buff": -2,
+"baron_buff": -2,
+"barons": -1
+},
+"p": 0.08592245573631067
+},
+{
+"pre": 0.8234,
+"minutes": 38.46,
+"state": {
+"gold_k": 2.022,
+"towers": 1,
+"inhibs_down": 2,
+"drakes": 1,
+"soul_point": 2,
+"soul": 0,
+"elder_buff": 2,
+"baron_buff": 2,
+"barons": 1
+},
+"p": 0.9865020130069946
+},
+{
+"pre": 0.2689,
+"minutes": 46.24,
+"state": {
+"gold_k": 5.132,
+"towers": 0,
+"inhibs_down": 2,
+"drakes": -1,
+"soul_point": 0,
+"soul": 2,
+"elder_buff": 2,
+"baron_buff": 2,
+"barons": -2
+},
+"p": 0.9985012975650027
+},
+{
+"pre": 0.4284,
+"minutes": 10.84,
+"state": {
+"gold_k": 7.214,
+"towers": 0,
+"inhibs_down": 0,
+"drakes": -2,
+"soul_point": -2,
+"soul": 1,
+"elder_buff": 1,
+"baron_buff": -2,
+"barons": 0
+},
+"p": 0.9637881443761962
+},
+{
+"pre": 0.3648,
+"minutes": 48.81,
+"state": {
+"gold_k": 5.243,
+"towers": 1,
+"inhibs_down": 1,
+"drakes": -2,
+"soul_point": -2,
+"soul": 2,
+"elder_buff": 2,
+"baron_buff": -2,
+"barons": 1
+},
+"p": 0.941527674037511
+},
+{
+"pre": 0.8591,
+"minutes": 53.51,
+"state": {
+"gold_k": 0.854,
+"towers": 2,
+"inhibs_down": -1,
+"drakes": -2,
+"soul_point": 0,
+"soul": -2,
+"elder_buff": -2,
+"baron_buff": -2,
+"barons": 2
+},
+"p": 0.004659682688890068
+},
+{
+"pre": 0.4022,
+"minutes": 26.94,
+"state": {
+"gold_k": 9.52,
+"towers": 2,
+"inhibs_down": 0,
+"drakes": -1,
+"soul_point": -2,
+"soul": 0,
+"elder_buff": 0,
+"baron_buff": 0,
+"barons": -1
+},
+"p": 0.9249549055901731
+},
+{
+"pre": 0.6725,
+"minutes": 51.69,
+"state": {
+"gold_k": 3.223,
+"towers": 1,
+"inhibs_down": 2,
+"drakes": 2,
+"soul_point": -2,
+"soul": 2,
+"elder_buff": 2,
+"baron_buff": 0,
+"barons": 1
+},
+"p": 0.9878636223414171
+},
+{
+"pre": 0.4012,
+"minutes": 33.64,
+"state": {
+"gold_k": -4.443,
+"towers": 0,
+"inhibs_down": 2,
+"drakes": 0,
+"soul_point": 2,
+"soul": 0,
+"elder_buff": -2,
+"baron_buff": 1,
+"barons": 2
+},
+"p": 0.19519847717165356
+},
+{
+"pre": 0.1485,
+"minutes": 38.15,
+"state": {
+"gold_k": -11.468,
+"towers": -2,
+"inhibs_down": 0,
+"drakes": 1,
+"soul_point": 0,
+"soul": 0,
+"elder_buff": 2,
+"baron_buff": 0,
+"barons": 1
+},
+"p": 0.232044976364838
+},
+{
+"pre": 0.7065,
+"minutes": 46.88,
+"state": {
+"gold_k": -7.554,
+"towers": 0,
+"inhibs_down": 1,
+"drakes": 0,
+"soul_point": 2,
+"soul": 2,
+"elder_buff": 0,
+"baron_buff": -1,
+"barons": 0
+},
+"p": 0.3537211106025941
+},
+{
+"pre": 0.743,
+"minutes": 15.41,
+"state": {
+"gold_k": -6.659,
+"towers": 0,
+"inhibs_down": 1,
+"drakes": -2,
+"soul_point": -2,
+"soul": 2,
+"elder_buff": -1,
+"baron_buff": 0,
+"barons": 2
+},
+"p": 0.05993790262877264
+},
+{
+"pre": 0.8686,
+"minutes": 7.16,
+"state": {
+"gold_k": 7.434,
+"towers": 1,
+"inhibs_down": -2,
+"drakes": -2,
+"soul_point": 2,
+"soul": 0,
+"elder_buff": 0,
+"baron_buff": -1,
+"barons": 1
+},
+"p": 0.9990427592713752
+},
+{
+"pre": 0.769,
+"minutes": 32.89,
+"state": {
+"gold_k": -4.437,
+"towers": 2,
+"inhibs_down": 1,
+"drakes": 0,
+"soul_point": -1,
+"soul": -2,
+"elder_buff": -2,
+"baron_buff": 2,
+"barons": -1
+},
+"p": 0.09844076190201159
+},
+{
+"pre": 0.78,
+"minutes": 27.17,
+"state": {
+"gold_k": 0.442,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": 2,
+"soul_point": 0,
+"soul": 2,
+"elder_buff": -1,
+"baron_buff": 1,
+"barons": 0
+},
+"p": 0.9168440371840948
+},
+{
+"pre": 0.8546,
+"minutes": 48.76,
+"state": {
+"gold_k": -11.888,
+"towers": 0,
+"inhibs_down": 1,
+"drakes": 2,
+"soul_point": 1,
+"soul": -2,
+"elder_buff": 1,
+"baron_buff": -1,
+"barons": -1
+},
+"p": 0.18202241640795008
+},
+{
+"pre": 0.282,
+"minutes": 6.54,
+"state": {
+"gold_k": -3.814,
+"towers": 1,
+"inhibs_down": 2,
+"drakes": -1,
+"soul_point": -2,
+"soul": 1,
+"elder_buff": 2,
+"baron_buff": 0,
+"barons": 2
+},
+"p": 0.016133172823069614
+},
+{
+"pre": 0.1105,
+"minutes": 41.76,
+"state": {
+"gold_k": 1.847,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": -1,
+"soul_point": -2,
+"soul": -2,
+"elder_buff": 2,
+"baron_buff": -1,
+"barons": 1
+},
+"p": 0.2913604463805699
+},
+{
+"pre": 0.5897,
+"minutes": 20.75,
+"state": {
+"gold_k": 10.537,
+"towers": 2,
+"inhibs_down": 0,
+"drakes": -1,
+"soul_point": -2,
+"soul": 2,
+"elder_buff": 2,
+"baron_buff": 1,
+"barons": -2
+},
+"p": 0.9977464467754541
+},
+{
+"pre": 0.1954,
+"minutes": 15.45,
+"state": {
+"gold_k": 9.303,
+"towers": 2,
+"inhibs_down": 1,
+"drakes": -2,
+"soul_point": 0,
+"soul": -1,
+"elder_buff": -1,
+"baron_buff": -2,
+"barons": 2
+},
+"p": 0.9335174790299348
+},
+{
+"pre": 0.5218,
+"minutes": 25.0,
+"state": {
+"gold_k": -5.554,
+"towers": -1,
+"inhibs_down": -2,
+"drakes": 1,
+"soul_point": 2,
+"soul": 1,
+"elder_buff": -2,
+"baron_buff": 0,
+"barons": -1
+},
+"p": 0.15696102497665596
+},
+{
+"pre": 0.1264,
+"minutes": 40.06,
+"state": {
+"gold_k": -0.412,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": -2,
+"soul_point": -1,
+"soul": -2,
+"elder_buff": -2,
+"baron_buff": -2,
+"barons": -2
+},
+"p": 0.004187904525121201
+},
+{
+"pre": 0.5693,
+"minutes": 21.76,
+"state": {
+"gold_k": 3.526,
+"towers": 2,
+"inhibs_down": 1,
+"drakes": 0,
+"soul_point": -1,
+"soul": 0,
+"elder_buff": -2,
+"baron_buff": 0,
+"barons": 1
+},
+"p": 0.7819555369445269
+},
+{
+"pre": 0.1344,
+"minutes": 26.96,
+"state": {
+"gold_k": 1.602,
+"towers": 0,
+"inhibs_down": 1,
+"drakes": -2,
+"soul_point": -1,
+"soul": 2,
+"elder_buff": -2,
+"baron_buff": 1,
+"barons": -2
+},
+"p": 0.5927484707158187
+},
+{
+"pre": 0.6553,
+"minutes": 26.96,
+"state": {
+"gold_k": -1.908,
+"towers": 1,
+"inhibs_down": -2,
+"drakes": 2,
+"soul_point": 1,
+"soul": -2,
+"elder_buff": 0,
+"baron_buff": 1,
+"barons": 0
+},
+"p": 0.2377029053079512
+},
+{
+"pre": 0.1225,
+"minutes": 19.93,
+"state": {
+"gold_k": -8.871,
+"towers": -1,
+"inhibs_down": 2,
+"drakes": 0,
+"soul_point": 2,
+"soul": -2,
+"elder_buff": 1,
+"baron_buff": -1,
+"barons": 1
+},
+"p": 0.003101580476220269
+},
+{
+"pre": 0.1825,
+"minutes": 33.56,
+"state": {
+"gold_k": 1.532,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": 1,
+"soul_point": -2,
+"soul": 2,
+"elder_buff": 1,
+"baron_buff": -2,
+"barons": 0
+},
+"p": 0.6004037700353264
+},
+{
+"pre": 0.8044,
+"minutes": 12.32,
+"state": {
+"gold_k": -9.617,
+"towers": 1,
+"inhibs_down": -1,
+"drakes": -1,
+"soul_point": 1,
+"soul": -2,
+"elder_buff": 2,
+"baron_buff": -2,
+"barons": 2
+},
+"p": 0.0038569721861182386
+},
+{
+"pre": 0.129,
+"minutes": 42.91,
+"state": {
+"gold_k": 7.17,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": -2,
+"soul_point": -2,
+"soul": 1,
+"elder_buff": 0,
+"baron_buff": 2,
+"barons": 0
+},
+"p": 0.8697415595498106
+},
+{
+"pre": 0.5512,
+"minutes": 46.06,
+"state": {
+"gold_k": -4.218,
+"towers": 2,
+"inhibs_down": -1,
+"drakes": -2,
+"soul_point": 2,
+"soul": -2,
+"elder_buff": 2,
+"baron_buff": -2,
+"barons": 2
+},
+"p": 0.1474445799786406
+},
+{
+"pre": 0.3802,
+"minutes": 24.75,
+"state": {
+"gold_k": -2.481,
+"towers": -1,
+"inhibs_down": -1,
+"drakes": 1,
+"soul_point": 2,
+"soul": 1,
+"elder_buff": 0,
+"baron_buff": 0,
+"barons": 2
+},
+"p": 0.5164098335225097
+},
+{
+"pre": 0.5137,
+"minutes": 28.15,
+"state": {
+"gold_k": 4.173,
+"towers": 1,
+"inhibs_down": 2,
+"drakes": -1,
+"soul_point": 1,
+"soul": -1,
+"elder_buff": 1,
+"baron_buff": 2,
+"barons": 2
+},
+"p": 0.9067875028370749
+},
+{
+"pre": 0.2489,
+"minutes": 16.9,
+"state": {
+"gold_k": 5.254,
+"towers": -1,
+"inhibs_down": -1,
+"drakes": -2,
+"soul_point": 1,
+"soul": 1,
+"elder_buff": 2,
+"baron_buff": 1,
+"barons": 2
+},
+"p": 0.9391937969514155
+},
+{
+"pre": 0.5677,
+"minutes": 54.16,
+"state": {
+"gold_k": 2.285,
+"towers": -1,
+"inhibs_down": 2,
+"drakes": 2,
+"soul_point": 0,
+"soul": -1,
+"elder_buff": 2,
+"baron_buff": 0,
+"barons": 1
+},
+"p": 0.946178134051619
+},
+{
+"pre": 0.3576,
+"minutes": 43.26,
+"state": {
+"gold_k": -3.349,
+"towers": 0,
+"inhibs_down": -2,
+"drakes": 0,
+"soul_point": 1,
+"soul": 1,
+"elder_buff": -1,
+"baron_buff": -1,
+"barons": 2
+},
+"p": 0.04084501005526191
+},
+{
+"pre": 0.6766,
+"minutes": 47.55,
+"state": {
+"gold_k": -0.449,
+"towers": 1,
+"inhibs_down": 1,
+"drakes": 2,
+"soul_point": -1,
+"soul": 1,
+"elder_buff": 2,
+"baron_buff": 2,
+"barons": -2
+},
+"p": 0.9935561463412945
+},
+{
+"pre": 0.7206,
+"minutes": 10.15,
+"state": {
+"gold_k": 9.364,
+"towers": -2,
+"inhibs_down": 1,
+"drakes": -1,
+"soul_point": -1,
+"soul": -2,
+"elder_buff": -1,
+"baron_buff": 0,
+"barons": -1
+},
+"p": 0.9984471063758943
+}
+]

@@ -31,6 +31,7 @@ import {
   setOcrUrl,
   snapshot,
 } from '../model/live';
+import { LIVE_V2, LiveStateV2, ObjectiveTracker, contributionsV2, liveProbaV2, stateV2 } from '../model/liveV2';
 import { predictMatchup, seriesConversion } from '../model/predict';
 import {
   SeriesState,
@@ -163,6 +164,10 @@ export default function LiveScreen() {
   const [swapped, setSwapped] = useState(false);
   const [snap, setSnap] = useState<LiveGameState | null>(null);
   const [liveP, setLiveP] = useState<number | null>(null);
+  /** v2 state (full objectives) behind liveP, oriented to the displayed blue
+   *  side. Null when liveP comes from the v1 bucket model (OCR, or < 5 min). */
+  const [v2State, setV2State] = useState<LiveStateV2 | null>(null);
+  const trackerRef = useRef<ObjectiveTracker | null>(null);
   const [roleGold, setRoleGold] = useState<RoleGoldDiff | null>(null);
   const [players, setPlayers] = useState<PlayerLine[]>([]);
   const [preP, setPreP] = useState<number | null>(null);
@@ -278,6 +283,12 @@ export default function LiveScreen() {
       const last = frames[frames.length - 1];
       let s = last && last.gameState === 'in_game' ? snapshot(frames, win.gameStartMs) : null;
       if (s) setRoleGold(win.roleGold);
+      // v2 needs objective timing (baron/elder buffs, inhib respawns): one
+      // tracker per game, fed every window.
+      if (!trackerRef.current || trackerRef.current.gameId !== gameId) {
+        trackerRef.current = new ObjectiveTracker(gameId);
+      }
+      let v2s: LiveStateV2 | null = s ? stateV2(frames, s.minutes, trackerRef.current) : null;
       let ocrUsed = false;
       if (!s) {
         // Current game over / not started / feed gap: re-discover the live
@@ -329,6 +340,7 @@ export default function LiveScreen() {
           gameIdRef.current = next.gameId;
           setSnap(null);
           setLiveP(null);
+          setV2State(null);
           setRoleGold(null);
           setPlayers([]);
           setPreP(null);
@@ -347,6 +359,7 @@ export default function LiveScreen() {
           if (ocrState) {
             s = ocrState;
             ocrUsed = true;
+            v2s = null; // OCR has gold/kills only: v1 bucket model
             setRoleGold(null); // OCR has team totals only — no per-role gold
           } else {
             setFeedDown(true); // same game, transient feed gap
@@ -402,7 +415,28 @@ export default function LiveScreen() {
         setPreP(priorP);
         setPriorNote(note);
         const b = bucketFor(s.minutes);
-        if (b !== null) {
+        // v2 (any minute, full objectives) when the feed gave a frame; the
+        // state is negated when swapped so it matches the prior's blue team.
+        const neg = (x: LiveStateV2): LiveStateV2 => ({
+          minutes: x.minutes,
+          goldK: -x.goldK,
+          towers: -x.towers,
+          inhibsDown: -x.inhibsDown,
+          drakes: -x.drakes,
+          soulPoint: -x.soulPoint,
+          soul: -x.soul,
+          elderBuff: -x.elderBuff,
+          baronBuff: -x.baronBuff,
+          barons: -x.barons,
+        });
+        const v2o = v2s && !ocrUsed ? (swapped ? neg(v2s) : v2s) : null;
+        const p2 = v2o ? liveProbaV2(preLogit(priorP), v2o) : null;
+        if (p2 !== null && v2o) {
+          setLiveP(p2);
+          setV2State(v2o);
+          closingRef.current = { gameId, cA: pollBlue === m.blueCode ? p2 : 1 - p2 };
+        } else if (b !== null) {
+          setV2State(null);
           const lr = liveProba(
             { preLogit: preLogit(priorP), goldDiffK: s.goldDiffK, killDiff: s.killDiff },
             b,
@@ -418,7 +452,8 @@ export default function LiveScreen() {
             };
           }
         } else {
-          setLiveP(null); // <10 min: fall back to pre-game
+          setV2State(null);
+          setLiveP(null); // <5 min (or OCR < 10 min): fall back to pre-game
         }
       }
     },
@@ -438,6 +473,7 @@ export default function LiveScreen() {
       setSwapped(false);
       setSnap(null);
       setLiveP(null);
+      setV2State(null);
       setPreP(null);
       setRoleGold(null);
       setPlayers([]);
@@ -504,6 +540,7 @@ export default function LiveScreen() {
     gameIdRef.current = null;
     setSnap(null);
     setLiveP(null);
+    setV2State(null);
     setPreP(null);
     setRoleGold(null);
     setPriorNote(null);
@@ -517,6 +554,21 @@ export default function LiveScreen() {
   }, [stopPoll]);
 
   const shownP = liveP ?? preP;
+  /** Top drivers of the v2 prob, as "+0.9k gold +0.21, Baron +0.38 ..." in logit. */
+  const whyV2 = (pl: number, st: LiveStateV2): string => {
+    const label: Record<string, string> = {
+      pre_logit: 'pre-game/draft', gold_k: 'gold', towers: 'towers', inhibs_down: 'inhibs down',
+      drakes: 'drakes', soul_point: 'soul point', soul: 'soul', elder_buff: 'elder',
+      baron_buff: 'baron buff', barons: 'barons',
+    };
+    const c = Object.entries(contributionsV2(pl, st, LIVE_V2))
+      .filter(([, v]) => Math.abs(v) >= 0.05)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .slice(0, 4);
+    if (!c.length) return 'Even game state.';
+    return 'Why (logit, + favours ' + (blueModel ?? 'blue') + '): ' +
+      c.map(([k, v]) => `${label[k] ?? k} ${v >= 0 ? '+' : ''}${v.toFixed(2)}`).join(' · ');
+  };
   const seriesP = series ? seriesWinProb(series) : null;
   /** Next-map win prob for the series card, while between games. */
   const nextMapP = series && betweenGames ? mapWinProb(series) : null;
@@ -550,7 +602,7 @@ export default function LiveScreen() {
       <ScrollView contentContainerStyle={S.scroll}>
         <Text style={S.h1}>Live win probability</Text>
         <Text style={S.dim}>
-          Pre-game model + live gold/kill state, recalibrated per game minute. Polls the LoL
+          Pre-game model (incl. draft) + live gold, towers, inhibitors, dragons/soul/elder and baron, at any minute from 5:00. Polls the LoL
           Esports feed every {POLL_MS / 1000}s.
         </Text>
 
@@ -738,14 +790,21 @@ export default function LiveScreen() {
               <View style={S.card}>
                 <ProbBar pBlue={shownP} blue={blueModel} red={redModel} />
                 <Text style={[S.faint, { marginTop: 8 }]}>
-                  {liveP !== null && bucket !== null
-                    ? `Live t=${bucket} model · ${snap!.minutes.toFixed(1)} min elapsed`
-                    : snap
-                      ? `Game under 10 min — pre-game model (${snap.minutes.toFixed(1)} min)`
-                      : 'Pre-game model'}
+                  {liveP !== null && v2State
+                    ? `Live model v2 (gold + objectives) · ${snap!.minutes.toFixed(1)} min`
+                    : liveP !== null && bucket !== null
+                      ? `Live t=${bucket} model (gold/kills only) · ${snap!.minutes.toFixed(1)} min elapsed`
+                      : snap
+                        ? `Early game — pre-game model (${snap.minutes.toFixed(1)} min)`
+                        : 'Pre-game model'}
                   {priorNote ? ` · ${priorNote}` : ''}
                 </Text>
-                {liveP !== null && bucket !== null && (
+                {liveP !== null && v2State && preP !== null && (
+                  <Text style={[S.faint, { marginTop: 4 }]}>
+                    {whyV2(preLogit(preP), v2State)}
+                  </Text>
+                )}
+                {liveP !== null && bucket !== null && !v2State && (
                   variantA ? (
                     <Text style={[S.faint, { marginTop: 4 }]}>
                       Variant A (role gold, shadow — uncalibrated): {(variantA.pCal * 100).toFixed(1)}% vs

@@ -32,7 +32,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "parity": "node scripts/parity_check.mjs"
+    "parity": "node scripts/parity_check.mjs",
+    "live-v2-check": "node scripts/live_v2_check.mjs"
   },
   "private": true
 }
