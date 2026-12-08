@@ -1,5 +1,6 @@
 import { agreementAdjust, binNForP, decimalToAmerican, kelly, recommendKelly } from './kelly';
 import { BookmakerOdds, OddsEvent, mapOddsTeamName } from './odds';
+import { blendSeries } from './marketBlend';
 import { seriesConversion } from './predict';
 import type { CalibrationMode } from './types';
 
@@ -14,6 +15,11 @@ import type { CalibrationMode } from './types';
  * own tracked balance (whole dollars, never above the balance); the book with the
  * most expected profit (stake x edge) among those passing the rule is the bet.
  * Pinnacle is always the reference for the agreement check even with $0 there.
+ *
+ * p is the MARKET BLEND (marketBlend.ts, shipped 2026-12-08): the model's
+ * map p blended with the market's de-vigged price (Pinnacle, else the
+ * median book), weighted by hours to start. pModel keeps the model-only
+ * number for display. With no market price, p falls back to the model.
  */
 
 export const ALERT_EDGE = 0.05;
@@ -49,6 +55,11 @@ export interface BetRow {
   bestOf: number;
   modelOk: boolean;
   pHome: number | null;
+  /** Model-only P(home wins series), before the market blend. */
+  pModel: number | null;
+  /** De-vigged market P(home wins series) the blend used, and where from. */
+  pMarket: number | null;
+  marketSource: string | null;
   /** The side to bet, when the rule says BET. */
   bet: SidePick | null;
   /** Best value on each side among the user's books, for display. */
@@ -172,25 +183,32 @@ export function buildBetRow(
   const books = e.bookmakers.filter((b) => opts.myBooks.has(b.key));
   const base = { event: e, bestOf: opts.bestOf, started };
   if (!homeM || !awayM) {
-    return { ...base, modelOk: false, pHome: null, bet: null, home: null, away: null, reason: 'Team not in the model' };
+    return {
+      ...base, modelOk: false, pHome: null, pModel: null, pMarket: null, marketSource: null,
+      bet: null, home: null, away: null, reason: 'Team not in the model',
+    };
   }
-  const pHome = seriesConversion(homeM, awayM, opts.bestOf, opts.calibration).pSeries;
+  const conv = seriesConversion(homeM, awayM, opts.bestOf, opts.calibration);
+  const blend = blendSeries(conv.pMapAsBlue, conv.pMapAsRed, opts.bestOf, e, opts.now);
+  const pHome = blend ? blend.pSeries : conv.pSeries;
+  const mk = { pModel: conv.pSeries, pMarket: blend?.marketSeries ?? null, marketSource: blend?.marketSource ?? null };
   const home = pickSide(e, 'home', pHome, books, opts.bankroll, opts.bestOf, opts.balances);
   const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll, opts.bestOf, opts.balances);
   if (!home && !away) {
-    return { ...base, modelOk: true, pHome, bet: null, home, away, reason: 'No price at your books' };
+    return { ...base, ...mk, modelOk: true, pHome, bet: null, home, away, reason: 'No price at your books' };
   }
   const cands = [home, away]
     .filter((s): s is SidePick => s !== null)
     .sort((a, b) => b.expProfit - a.expProfit || b.roi - a.roi);
   for (const s of cands) {
     const r = passesRule(s, opts.bestOf);
-    if (r === 'ok') return { ...base, modelOk: true, pHome, bet: s, home, away, reason: '' };
-    if (r) return { ...base, modelOk: true, pHome, bet: null, home, away, reason: r };
+    if (r === 'ok') return { ...base, ...mk, modelOk: true, pHome, bet: s, home, away, reason: '' };
+    if (r) return { ...base, ...mk, modelOk: true, pHome, bet: null, home, away, reason: r };
   }
   const top = cands[0];
   return {
     ...base,
+    ...mk,
     modelOk: true,
     pHome,
     bet: null,
