@@ -10,8 +10,10 @@
  *  The checker keeps its own monthly budget (ALERT_BUDGET, default 150) and
  *  spreads it evenly over the days left in the month:
  *    - fixtures list: 1 request, at most once per FIXTURE_REFRESH_HOURS (24)
- *    - odds: 1 request per fixture, once when it is 1-8 h from start,
- *      plus one retry if the book had no prices yet.
+ *    - odds: 1 request per fixture, once when it is 24-48 h from start
+ *      (LEAD_MIN_HOURS / LEAD_MAX_HOURS), plus up to two retries if the books
+ *      had no prices yet. The backtest found the model's edge is against early
+ *      prices, not the close, and the market blend shrinks edges near start.
  *  An hourly run with nothing due makes zero requests.
  *
  *  Usage:
@@ -54,9 +56,10 @@ const CFG = {
   stateFile: env('STATE_FILE', join(appDir, '.alert-state/state.json')),
 };
 CFG.books = Object.entries(CFG.balances).filter(([, v]) => v > 0).map(([k]) => k);
-const LEAD_MIN_H = 1; // too close to start to act on
-const LEAD_MAX_H = 8; // price once inside this window
-const RETRY_AFTER_H = 2; // second look when the first had no prices
+const LEAD_MIN_H = parseFloat(env('LEAD_MIN_HOURS', '24')); // price once inside this window
+const LEAD_MAX_H = parseFloat(env('LEAD_MAX_HOURS', '48'));
+const RETRY_AFTER_H = 4; // another look when the books had no prices yet
+const MAX_TRIES = 3;
 const FIXTURE_REFRESH_H = parseFloat(env('FIXTURE_REFRESH_HOURS', '24'));
 const RESEND_DECIMAL_GAIN = 0.05; // re-alert the same pick only if the price got this much better
 const API = 'https://api.oddspapi.io/v4';
@@ -253,7 +256,7 @@ async function main() {
         const lead = (Date.parse(x.f.startTime) - now) / H;
         if (lead < LEAD_MIN_H || lead > LEAD_MAX_H) return false;
         if (!x.pricedAt) return true;
-        return x.noPrices && (x.tries ?? 0) < 2 && now - x.pricedAt > RETRY_AFTER_H * H;
+        return x.noPrices && (x.tries ?? 0) < MAX_TRIES && now - x.pricedAt > RETRY_AFTER_H * H;
       })
       .sort((a, b) => Date.parse(a[1].f.startTime) - Date.parse(b[1].f.startTime));
     console.log(`due now: ${due.length}`);
