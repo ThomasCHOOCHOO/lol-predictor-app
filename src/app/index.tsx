@@ -215,7 +215,7 @@ function MatchCard({ row, onOpen }: { row: BetRow; onOpen: (side: 'home' | 'away
     <View style={S.card}>
       <View style={st.cardTop}>
         <Text style={S.faint}>{fmtWhen(e.commenceTime)} · Bo{row.bestOf}</Text>
-        <Text style={S.faint}>model · best price</Text>
+        <Text style={S.faint}>{row.pMarket !== null ? 'model + market' : 'model'} · best price</Text>
       </View>
       <SideLine
         pick={row.home ?? ({ team: e.homeTeam } as SidePick)}
@@ -229,6 +229,12 @@ function MatchCard({ row, onOpen }: { row: BetRow; onOpen: (side: 'home' | 'away
         isBet={b?.side === 'away'}
         onPress={() => row.away && onOpen('away')}
       />
+      {row.pMarket !== null && row.pModel !== null ? (
+        <Text style={S.faint} numberOfLines={1}>
+          {e.homeTeam}: model {fmtPct(row.pModel, 0)} · {row.marketSource} {fmtPct(row.pMarket, 0)} → blend{' '}
+          {row.pHome !== null ? fmtPct(row.pHome, 0) : '—'}
+        </Text>
+      ) : null}
       {b ? (
         <Pressable style={st.slip} onPress={() => onOpen(b.side)} accessibilityRole="button">
           <View style={{ flex: 1 }}>
