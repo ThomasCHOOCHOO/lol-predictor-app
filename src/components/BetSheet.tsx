@@ -106,6 +106,11 @@ export function BetSheet({
           <Text style={st.v}>
             Model {fmtPct(pick.p, 0)} · edge {pick.roi >= 0 ? '+' : ''}{fmtPct(pick.roi)}
           </Text>
+          {isBet && (pick.alternatives?.length ?? 0) > 0 && (
+            <Text style={st.v}>
+              Also: {pick.alternatives!.map((a) => `${a.book} ${fmtAmerican(a.american)} $${a.stake}`).join(' · ')}
+            </Text>
+          )}
           {isBet && pick.balance !== null && (
             <Text style={st.v}>
               {pick.cappedAt !== null ? 'All' : `${fmtPct(pick.stake / pick.balance, 0)}`} of your ${Math.floor(pick.balance)} at {pick.book.title}

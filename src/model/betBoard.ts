@@ -10,8 +10,9 @@ import type { CalibrationMode } from './types';
  *   UNDERDOG   model p <  50%, ROI edge 5-20% only, quarter Kelly max.
  *   Bo1        always PASS.
  * ROI edge = p * decimal - 1. Pinnacle disagreement halves Kelly (floor quarter).
- * Only books with money are priced (best price among them). Stakes are Kelly x
- * that book's tracked balance, rounded to whole dollars, never above the balance.
+ * Only books with money are priced. Each book is sized on its own price x its
+ * own tracked balance (whole dollars, never above the balance); the book with the
+ * most expected profit (stake x edge) among those passing the rule is the bet.
  * Pinnacle is always the reference for the agreement check even with $0 there.
  */
 
@@ -37,6 +38,10 @@ export interface SidePick {
   /** Money at this book the stake was sized on (null = flat bankroll). */
   balance: number | null;
   pinnacleNote: string | null;
+  /** stake x ROI edge: what picks the book. */
+  expProfit: number;
+  /** Other books that also pass the rule, for the sheet. */
+  alternatives?: { book: string; american: number; stake: number; expProfit: number }[];
 }
 
 export interface BetRow {
@@ -57,23 +62,18 @@ function fracLabel(f: number): string {
   return f === 1 ? 'Full Kelly' : f === 0.5 ? 'Half Kelly' : f === 0.25 ? 'Quarter Kelly' : 'No bet';
 }
 
-function pickSide(
+/** Size one side at one book: Kelly from THIS book's price, times THIS book's balance. */
+function sizeAt(
   e: OddsEvent,
   side: Side,
   p: number,
-  books: BookmakerOdds[],
+  book: BookmakerOdds,
   bankroll: number,
   balances?: Record<string, number>,
 ): SidePick | null {
-  let best: BookmakerOdds | null = null;
-  for (const b of books) {
-    const price = side === 'home' ? b.home : b.away;
-    if (price === null) continue;
-    const cur = best ? (side === 'home' ? best.home : best.away) : null;
-    if (cur === null || price > (cur ?? 0)) best = b;
-  }
-  if (!best) return null;
-  const decimal = (side === 'home' ? best.home : best.away) as number;
+  const price = side === 'home' ? book.home : book.away;
+  if (price === null) return null;
+  const decimal = price;
   const k = kelly(decimal, p);
   const roi = p * decimal - 1;
   let frac: 0 | 0.25 | 0.5 | 1 = 0;
@@ -81,7 +81,7 @@ function pickSide(
   if (k && k.bet) {
     frac = recommendKelly(k.edge, binNForP(k.p)).frac;
     const pin = e.bookmakers.find((b) => b.key === 'pinnacle');
-    if (pin && best.key !== 'pinnacle') {
+    if (pin && book.key !== 'pinnacle') {
       const dX = side === 'home' ? pin.home : pin.away;
       const dO = side === 'home' ? pin.away : pin.home;
       const agr = agreementAdjust(k.p, decimal, dX, dO, frac);
@@ -93,7 +93,7 @@ function pickSide(
   }
   const fStar = k ? Math.max(0, k.fStar) : 0;
   // Kelly on the money at this book when balances are tracked, else the flat bankroll.
-  const bal = balances?.[best.key];
+  const bal = balances?.[book.key];
   const roll = bal !== undefined ? bal : bankroll;
   let stake = Math.round(fStar * frac * roll); // whole dollars
   let cappedAt: number | null = null;
@@ -107,7 +107,7 @@ function pickSide(
     p,
     decimal,
     american: decimalToAmerican(decimal) ?? 0,
-    book: best,
+    book,
     roi,
     fStar,
     frac,
@@ -116,7 +116,34 @@ function pickSide(
     cappedAt,
     balance: bal ?? null,
     pinnacleNote,
+    expProfit: stake * roi,
   };
+}
+
+/**
+ * One side across the user's books. Each book is sized on its own price and
+ * its own balance; among books that pass the rule, the one with the most
+ * expected profit (stake x edge) wins. A bigger balance at a slightly worse
+ * price can beat a better price at a small balance. With no passing book,
+ * the best price is returned for display.
+ */
+function pickSide(
+  e: OddsEvent,
+  side: Side,
+  p: number,
+  books: BookmakerOdds[],
+  bankroll: number,
+  bestOf: number,
+  balances?: Record<string, number>,
+): SidePick | null {
+  const all = books
+    .map((b) => sizeAt(e, side, p, b, bankroll, balances))
+    .filter((x): x is SidePick => x !== null);
+  if (all.length === 0) return null;
+  const ok = all.filter((x) => passesRule(x, bestOf) === 'ok').sort((a, b) => b.expProfit - a.expProfit || b.decimal - a.decimal);
+  const chosen = ok[0] ?? [...all].sort((a, b) => b.decimal - a.decimal)[0];
+  chosen.alternatives = ok.slice(1).map((x) => ({ book: x.book.title, american: x.american, stake: x.stake, expProfit: x.expProfit }));
+  return chosen;
 }
 
 function passesRule(s: SidePick, bestOf: number): string | null {
@@ -148,12 +175,14 @@ export function buildBetRow(
     return { ...base, modelOk: false, pHome: null, bet: null, home: null, away: null, reason: 'Team not in the model' };
   }
   const pHome = seriesConversion(homeM, awayM, opts.bestOf, opts.calibration).pSeries;
-  const home = pickSide(e, 'home', pHome, books, opts.bankroll, opts.balances);
-  const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll, opts.balances);
+  const home = pickSide(e, 'home', pHome, books, opts.bankroll, opts.bestOf, opts.balances);
+  const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll, opts.bestOf, opts.balances);
   if (!home && !away) {
     return { ...base, modelOk: true, pHome, bet: null, home, away, reason: 'No price at your books' };
   }
-  const cands = [home, away].filter((s): s is SidePick => s !== null).sort((a, b) => b.roi - a.roi);
+  const cands = [home, away]
+    .filter((s): s is SidePick => s !== null)
+    .sort((a, b) => b.expProfit - a.expProfit || b.roi - a.roi);
   for (const s of cands) {
     const r = passesRule(s, opts.bestOf);
     if (r === 'ok') return { ...base, modelOk: true, pHome, bet: s, home, away, reason: '' };
