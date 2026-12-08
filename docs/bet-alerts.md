@@ -48,7 +48,7 @@ Free tier is ~250 requests/month, shared with the app's Refresh button. The job
 keeps 150 for itself by default and spreads them evenly over the days left in the month:
 
 - Fixture list: 1 request a day.
-- Odds: 1 request per match, once when it is 1 to 8 hours from start (one retry if no prices yet).
+- Odds: 1 request per match, once when it is 24 to 48 hours from start (up to two retries, 4 h apart, if no prices yet). The model's edge is against early prices, not the close. Repo variables `LEAD_MIN_HOURS` / `LEAD_MAX_HOURS` change the window.
 - Hourly runs with nothing due cost nothing.
 
 When a day's share is gone, later matches that day are not priced. If the month's
