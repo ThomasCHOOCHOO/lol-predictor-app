@@ -19,7 +19,7 @@ mkdirSync(join(buildDir, 'data'), { recursive: true });
 for (const f of ['phone_artifacts.json', 'live_v2.json', 'honest_calibration.json', 'player_gaps.json', 'live_models_role_gold.json']) {
   copyFileSync(join(appDir, 'src/data', f), join(buildDir, 'data', f));
 }
-const { liveProbaV2, ObjectiveTracker, stateV2 } = require(join(buildDir, 'model/liveV2.js'));
+const { liveProbaV2, ObjectiveTracker, stateV2, splitDragons } = require(join(buildDir, 'model/liveV2.js'));
 
 let fail = 0;
 const cases = JSON.parse(readFileSync(join(here, 'live_v2_cases.json'), 'utf8'));
@@ -54,6 +54,24 @@ const expect = [
   [s1.soulPoint, 1, 'blue soul point'], [s2.baronBuff, 0, 'baron buff gone at 23:30'],
   [s2.soul, 1, 'blue soul at 4 drakes'], [s2.soulPoint, 0, 'no soul point once soul taken'],
 ];
+// Elder inference without the feed's label: after a soul, any dragon is an elder.
+const d = (n) => Array(n).fill('ocean');
+const tr2 = new ObjectiveTracker('g2');
+const seq = [
+  fr(25, { dragons: d(3) }, { dragons: d(3) }),
+  fr(28, { dragons: d(4) }, { dragons: d(3) }),   // blue soul
+  fr(33, { dragons: d(4) }, { dragons: d(4) }),   // red's 4th dragon = elder
+];
+const e1 = stateV2(seq, 33, tr2);
+const e2 = stateV2([...seq, fr(37, { dragons: d(5) }, { dragons: d(4) })], 37, tr2); // blue elder at 37
+const first = splitDragons(d(3), d(5), null); // joined late: red 4 elementals + 1 elder, blue 3
+expect.push(
+  [e1.soul, 1, 'blue soul'], [e1.drakes, 1, 'red 4th dragon not elemental'],
+  [e1.elderBuff, -1, 'red elder buff inferred'], [e2.elderBuff, 1, 'red buff expired, blue elder active'],
+  [first.red.elemental, 4, 'late join: red soul'], [first.red.elder, 1, 'late join: red elder'],
+  [first.blue.elemental, 3, 'late join: blue 3 elementals'],
+  [splitDragons(d(4), d(4), null).red.elder, 1, 'late join 4-4: other team capped at 3'],
+);
 for (const [got, want, name] of expect) {
   if (got !== want) { fail++; console.log(`FAIL ${name}: got ${got}, want ${want}`); }
 }
