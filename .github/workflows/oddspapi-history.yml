@@ -1,9 +1,10 @@
 name: OddsPapi history pull (research, one-off)
 
 # Pulls 2026 historical match-winner odds (Pinnacle, bet365, BetRivers, Betway)
-# for the model repo's Pinnacle edge backtest. Runs only on pushes to the
-# research branch, never on main. historical-odds calls are free on OddsPapi;
-# the fixtures list costs ~38 requests of the monthly quota. Never places bets.
+# for the model repo's Pinnacle edge backtest, committing them to the research
+# branch under research/oddspapi. Runs only on pushes to that branch, never on
+# main. historical-odds calls are free on OddsPapi; the fixtures list costs ~38
+# requests of the monthly quota, once. Never places bets.
 
 on:
   push:
@@ -11,7 +12,7 @@ on:
     paths: [.github/workflows/oddspapi-history.yml, scripts/oddspapi_history_collect.py]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: oddspapi-history
@@ -23,12 +24,18 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/oddspapi_history_collect.py --out oddspapi_history --minutes 330
+        with: { ref: claude/project-thread-tjdlzc }
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
-      - uses: actions/upload-artifact@v4
+      - name: Commit progress to the branch
         if: always()
-        with: { name: oddspapi-history-1, path: oddspapi_history, retention-days: 30 }
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi
+          git commit -qm "OddsPapi history pull: progress (job 1)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
   pull2:
     needs: pull1
     if: always()
@@ -36,14 +43,18 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: oddspapi-history-1, path: oddspapi_history }
-      - run: python3 scripts/oddspapi_history_collect.py --out oddspapi_history --minutes 330
+        with: { ref: claude/project-thread-tjdlzc }
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
-      - uses: actions/upload-artifact@v4
+      - name: Commit progress to the branch
         if: always()
-        with: { name: oddspapi-history-2, path: oddspapi_history, retention-days: 30 }
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi
+          git commit -qm "OddsPapi history pull: progress (job 2)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
   pull3:
     needs: pull2
     if: always()
@@ -51,11 +62,15 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: oddspapi-history-2, path: oddspapi_history }
-      - run: python3 scripts/oddspapi_history_collect.py --out oddspapi_history --minutes 330
+        with: { ref: claude/project-thread-tjdlzc }
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
-      - uses: actions/upload-artifact@v4
+      - name: Commit progress to the branch
         if: always()
-        with: { name: oddspapi-history-3, path: oddspapi_history, retention-days: 30 }
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi
+          git commit -qm "OddsPapi history pull: progress (job 3)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done

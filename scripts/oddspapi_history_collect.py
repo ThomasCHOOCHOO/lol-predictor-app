@@ -133,7 +133,7 @@ def collect_hist(out, fixtures, books, deadline):
     tag = books.replace(",", "_")
     p = os.path.join(out, f"hist_{tag}.jsonl.gz")
     done = {r.get("fixtureId") for r in read_lines(p)}
-    todo = [f for f in fixtures if f.get("fixtureId") not in done and f.get("hasOdds", True)]
+    todo = [f for f in fixtures if f.get("fixtureId") not in done]
     log(f"hist {books}: {len(done)} done, {len(todo)} to go")
     buf, n_pin = [], 0
     for i, f in enumerate(todo):
@@ -154,7 +154,27 @@ def collect_hist(out, fixtures, books, deadline):
             log(f"  {i + 1}/{len(todo)} ({n_pin} with any book price)")
     if buf:
         append(p, buf)
-    return len(read_lines(p)) >= len([f for f in fixtures if f.get("hasOdds", True)])
+    return len(read_lines(p)) >= len(fixtures)
+
+
+def show_quota(label):
+    """Log request counters only: the account payload also holds personal fields
+    and this repo's Actions logs are public."""
+    acct = get("account", {}, gap=2.2)
+    found = {}
+
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if isinstance(v, (dict, list)):
+                    walk(v)
+                elif "request" in k.lower() and isinstance(v, (int, float)):
+                    found[k] = v
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(acct)
+    log(label, found)
 
 
 def main():
@@ -170,21 +190,19 @@ def main():
         return 1
     os.makedirs(a.out, exist_ok=True)
     deadline = time.time() + a.minutes * 60
-    acct = get("account", {}, gap=2.2)
-    log("account:", json.dumps({k: v for k, v in acct.items() if "key" not in k.lower()})[:400]
-        if isinstance(acct, dict) else str(acct)[:400])
+    show_quota("account before")
     since = datetime.fromisoformat(a.since).replace(tzinfo=timezone.utc)
     until = (datetime.fromisoformat(a.until).replace(tzinfo=timezone.utc) if a.until
              else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0))
     fx = collect_fixtures(a.out, since, until)
-    fx.sort(key=lambda f: f.get("startTime") or "")
-    log(f"{len(fx)} finished fixtures, {sum(1 for f in fx if f.get('hasOdds'))} flagged hasOdds")
+    # hasOdds is False on every finished fixture (it tracks current prices), so
+    # it can't filter. Most recent first: newest seasons matter most if cut short.
+    fx.sort(key=lambda f: f.get("startTime") or "", reverse=True)
+    log(f"{len(fx)} finished fixtures")
     for books in a.passes.split(";"):
         if not collect_hist(a.out, fx, books, deadline):
             break
-    acct = get("account", {}, gap=2.2)
-    log("account after:", json.dumps({k: v for k, v in acct.items() if "key" not in k.lower()})[:400]
-        if isinstance(acct, dict) else str(acct)[:400])
+    show_quota("account after")
     return 0
 
 
