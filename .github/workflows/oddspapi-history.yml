@@ -38,7 +38,7 @@ jobs:
           for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
   pull2:
     needs: pull1
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -57,7 +57,7 @@ jobs:
           for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
   pull3:
     needs: pull2
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -76,7 +76,7 @@ jobs:
           for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
   pull4:
     needs: pull3
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
