@@ -114,7 +114,7 @@ const GW = 'https://esports-api.lolesports.com/persisted/gw/';
 const FEED = 'https://feed.lolesports.com/livestats/v1/window/';
 const API_KEY = '0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z';
 
-async function gw(path: string): Promise<any> {
+export async function gw(path: string): Promise<any> {
   const r = await fetch(`${GW}${path}${path.includes('?') ? '&' : '?'}hl=en-US`, {
     headers: { 'x-api-key': API_KEY },
   });

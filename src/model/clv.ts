@@ -68,6 +68,49 @@ export interface LedgerBet {
   result: 'W' | 'L' | null;
   close: ClosePrices | null;
   closeError: string | null;
+  /* ---- added for auto grading (optional: older ledger rows lack them) ---- */
+  /** 'pre' = before the match (default), 'live' = in-play. */
+  kind?: BetKind;
+  /** 'match' = series winner (default), 'map' = one map's winner. */
+  market?: BetMarket;
+  /** Map number for map bets. */
+  mapNumber?: number | null;
+  /** Game clock when a live bet was logged. */
+  gameMinute?: number | null;
+  /** lolesports match id, when known (live bets), so the result is found exactly. */
+  lolesportsMatchId?: string | null;
+  /** Where the result came from: the LoL Esports feed, or your tap. */
+  resultSource?: 'auto' | 'manual' | null;
+  /** Why a result could not be graded automatically. */
+  gradeNote?: string | null;
+}
+
+export type BetKind = 'pre' | 'live';
+export type BetMarket = 'match' | 'map';
+
+export const kindOf = (b: LedgerBet): BetKind => b.kind ?? 'pre';
+export const marketOf = (b: LedgerBet): BetMarket => b.market ?? 'match';
+
+/**
+ * Live bets have no pre-match close. They are graded against Pinnacle's
+ * no-vig price on the same market this many minutes after the bet: if the
+ * sharp price moved your way, the bet was good whatever the result.
+ */
+export const LIVE_CLV_LAG_MIN = 5;
+
+/** OddsPapi market ids: 181 = series moneyline, 1847/1849/1851/1853/1855 = map 1..5 winner. */
+export function marketIdFor(b: Pick<LedgerBet, 'market' | 'mapNumber'>): string {
+  if ((b.market ?? 'match') === 'map' && b.mapNumber && b.mapNumber >= 1 && b.mapNumber <= 5) return String(1845 + 2 * b.mapNumber);
+  return MONEYLINE_MARKET;
+}
+
+/** The moment a bet is graded against: scheduled start (pre-game) or bet time + lag (live). */
+export function benchmarkTime(b: LedgerBet): string | null {
+  if (kindOf(b) === 'live') {
+    const t = Date.parse(b.placedAt);
+    return Number.isFinite(t) ? new Date(t + LIVE_CLV_LAG_MIN * 60_000).toISOString() : null;
+  }
+  return b.commenceTime;
 }
 
 /* ---------------------------- pure math ---------------------------- */
@@ -100,6 +143,20 @@ export function fairCloseAmerican(bet: LedgerBet): number | null {
   const p = closeFairP(bet);
   if (p === null || p <= 0 || p >= 1) return null;
   return decimalToAmerican(1 / p);
+}
+
+/** Model edge when you bet: model p x decimal - 1 (null without a model p). */
+export function edgeAtBet(bet: LedgerBet): number | null {
+  const d = americanToDecimal(bet.american);
+  if (bet.modelP === null || d === null) return null;
+  return bet.modelP * d - 1;
+}
+
+/** Hours between bet and scheduled start, pre-game app bets only. */
+export function hoursBeforeStart(bet: LedgerBet): number | null {
+  if (kindOf(bet) === 'live' || bet.origin !== 'app' || !bet.commenceTime) return null;
+  const h = (Date.parse(bet.commenceTime) - Date.parse(bet.placedAt)) / 3_600_000;
+  return Number.isFinite(h) ? h : null;
 }
 
 export function pnlOf(bet: LedgerBet): number | null {
@@ -162,8 +219,22 @@ interface HistRow {
   active: boolean;
 }
 
-function rowsFor(bookEntry: any, outcomeId: string): HistRow[] {
-  const raw = bookEntry?.markets?.[MONEYLINE_MARKET]?.outcomes?.[outcomeId]?.players?.['0'];
+/**
+ * Outcome ids of a market: in 181 they are 181 (participant1) and 182
+ * (participant2). Map markets are assumed to follow the same id, id+1
+ * pattern; if not, fall back to the two outcome keys in numeric order.
+ */
+function outcomeIds(bookEntry: any, marketId: string): [string, string] {
+  const outs = bookEntry?.markets?.[marketId]?.outcomes;
+  const a = marketId;
+  const b = String(Number(marketId) + 1);
+  if (!outs || (outs[a] && outs[b])) return [a, b];
+  const keys = Object.keys(outs).sort((x, y) => Number(x) - Number(y));
+  return keys.length >= 2 ? [keys[0], keys[1]] : [a, b];
+}
+
+function rowsFor(bookEntry: any, outcomeId: string, marketId: string = MONEYLINE_MARKET): HistRow[] {
+  const raw = bookEntry?.markets?.[marketId]?.outcomes?.[outcomeId]?.players?.['0'];
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((r: any) => r && typeof r.createdAt === 'string' && typeof r.price === 'number')
@@ -174,13 +245,13 @@ function rowsFor(bookEntry: any, outcomeId: string): HistRow[] {
  * Last active price strictly before the scheduled start. OddsPapi rows carry
  * microsecond ISO stamps with offsets; Date parses them fine.
  */
-export function closeFromRows(rows: HistRow[], startIso: string): { price: number; at: string } | null {
+export function closeFromRows(rows: HistRow[], startIso: string, inclusive = false): { price: number; at: string } | null {
   const start = Date.parse(startIso);
   if (!Number.isFinite(start)) return null;
   let best: { price: number; at: string; t: number } | null = null;
   for (const r of rows) {
     const t = Date.parse(r.createdAt);
-    if (!Number.isFinite(t) || t >= start || !r.active || !(r.price > 1)) continue;
+    if (!Number.isFinite(t) || (inclusive ? t > start : t >= start) || !r.active || !(r.price > 1)) continue;
     if (best === null || t >= best.t) best = { price: r.price, at: r.createdAt, t };
   }
   return best ? { price: best.price, at: best.at } : null;
@@ -208,14 +279,26 @@ function bookEntry(books: Record<string, any>, slug: string): any {
  * Build closing prices from one historical-odds payload (all outcomes of the
  * fixture for the requested books). Pure: tested without network.
  */
-export function parseClose(json: any, startIso: string, betBook: string, side: Side): ClosePrices | null {
+export function parseClose(
+  json: any,
+  startIso: string,
+  betBook: string,
+  side: Side,
+  marketId: string = MONEYLINE_MARKET,
+  inclusive = false,
+): ClosePrices | null {
   const books = bookmakersOf(json);
   if (!books) return null;
   const pin = bookEntry(books, 'pinnacle');
-  const ph = pin ? closeFromRows(rowsFor(pin, OUTCOME_HOME), startIso) : null;
-  const pa = pin ? closeFromRows(rowsFor(pin, OUTCOME_AWAY), startIso) : null;
+  const at = (entry: any, which: 0 | 1) => {
+    if (!entry) return null;
+    const ids = marketId === MONEYLINE_MARKET ? [OUTCOME_HOME, OUTCOME_AWAY] : outcomeIds(entry, marketId);
+    return closeFromRows(rowsFor(entry, ids[which], marketId), startIso, inclusive);
+  };
+  const ph = at(pin, 0);
+  const pa = at(pin, 1);
   const mine = betBook === 'pinnacle' ? pin : bookEntry(books, betBook);
-  const ms = mine ? closeFromRows(rowsFor(mine, side === 'home' ? OUTCOME_HOME : OUTCOME_AWAY), startIso) : null;
+  const ms = at(mine, side === 'home' ? 0 : 1);
   if (!ph && !pa && !ms) return null;
   const stamps = [ph?.at, pa?.at, ms?.at].filter((s): s is string => !!s).sort();
   return {
@@ -245,7 +328,8 @@ export function matchFixture(fixtures: any[], bet: Pick<LedgerBet, 'homeTeam' | 
   return best;
 }
 
-function canon(name: string): string {
+/** Comparable team key: OddsPapi / lolesports / model names all map to the model's name. */
+export function canon(name: string): string {
   const n = normalizeTeamName(name);
   return (mapOddsTeamName(n) ?? n).trim().toLowerCase();
 }
@@ -298,7 +382,12 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
  * Find the fixture (if needed) and fetch the closing line for one bet.
  * Returns the updated bet; never throws (errors land in closeError).
  */
-export async function fetchCloseForBet(apiKey: string, bet: LedgerBet, wait: () => Promise<void>): Promise<LedgerBet> {
+export async function fetchCloseForBet(
+  apiKey: string,
+  bet: LedgerBet,
+  wait: () => Promise<void>,
+  cache?: Map<string, any>,
+): Promise<LedgerBet> {
   const k = encodeURIComponent(apiKey);
   let next: LedgerBet = { ...bet, closeError: null };
   try {
@@ -315,22 +404,31 @@ export async function fetchCloseForBet(apiKey: string, bet: LedgerBet, wait: () 
         next = { ...next, homeTeam: bet.awayTeam, awayTeam: bet.homeTeam, side: bet.side === 'home' ? 'away' : 'home' };
       }
     }
-    if (!next.commenceTime) return { ...next, closeError: 'No start time' };
+    const live = kindOf(next) === 'live';
+    if (!next.commenceTime && !live) return { ...next, closeError: 'No start time' };
+    const benchAt = benchmarkTime(next);
+    if (!benchAt) return { ...next, closeError: 'No bet time' };
     const books = bet.book === 'pinnacle' ? 'pinnacle' : `pinnacle,${bet.book}`;
     const hist = (b: string) =>
       `${ODDS_PAPI_BASE}/historical-odds?apiKey=${k}&fixtureId=${encodeURIComponent(next.fixtureId as string)}&bookmakers=${b}`;
-    await wait();
+    const get = async (b: string) => {
+      const key = `${next.fixtureId}|${b}`;
+      if (cache?.has(key)) return cache.get(key);
+      await wait();
+      const j = await getJson(hist(b));
+      cache?.set(key, j);
+      return j;
+    };
     let json: any;
     try {
-      json = await getJson(hist(books));
+      json = await get(books);
     } catch (e) {
       // A slug outside the plan can blank the batch: retry Pinnacle alone.
       if (books === 'pinnacle' || !(e instanceof HttpError) || e.status === 403) throw e;
-      await wait();
-      json = await getJson(hist('pinnacle'));
+      json = await get('pinnacle');
     }
-    const close = parseClose(json, next.commenceTime, bet.book, next.side);
-    if (!close) return { ...next, closeError: 'No pre-match prices in history' };
+    const close = parseClose(json, benchAt, bet.book, next.side, marketIdFor(next), live);
+    if (!close) return { ...next, closeError: live ? 'No in-play prices in history for this market' : 'No pre-match prices in history' };
     return { ...next, close, closeError: close.pinHome && close.pinAway ? null : 'Pinnacle close missing' };
   } catch (e) {
     const s = e instanceof HttpError ? e.status : 0;
@@ -351,6 +449,23 @@ export async function fetchCloseForBet(apiKey: string, bet: LedgerBet, wait: () 
 }
 
 /**
+ * Bets still missing a full Pinnacle benchmark whose match should be over
+ * (the free plan only serves finished fixtures): pre-game bets once the
+ * start has passed and the result is in or 4 h have gone by; live bets once
+ * graded or 3 h after the bet.
+ */
+export function needsClose(bets: LedgerBet[], now: number): LedgerBet[] {
+  const H = 3_600_000;
+  return bets.filter((b) => {
+    if (b.placed === false) return false;
+    if (b.close && b.close.pinHome !== null && b.close.pinAway !== null) return false;
+    if (kindOf(b) === 'live') return b.result !== null || Date.parse(b.placedAt) + 3 * H < now;
+    const start = Date.parse(b.commenceTime ?? `${b.matchDate}T23:59:59Z`);
+    return start < now && (b.result !== null || start + 4 * H < now);
+  });
+}
+
+/**
  * Fetch closes for every bet that needs one and whose start has passed.
  * Sequential, one historical call per 5.5 s. onProgress gets (done, total).
  */
@@ -359,13 +474,7 @@ export async function fetchMissingCloses(
   bets: LedgerBet[],
   onProgress: (done: number, total: number) => void,
 ): Promise<LedgerBet[]> {
-  const now = Date.now();
-  const todo = bets.filter(
-    (b) =>
-      b.placed !== false &&
-      (b.close === null || b.close.pinHome === null || b.close.pinAway === null) &&
-      Date.parse(b.commenceTime ?? `${b.matchDate}T23:59:59Z`) < now,
-  );
+  const todo = needsClose(bets, Date.now());
   let last = 0;
   const wait = async () => {
     const gap = Date.now() - last;
@@ -373,10 +482,12 @@ export async function fetchMissingCloses(
     last = Date.now();
   };
   const out = new Map(bets.map((b) => [b.id, b]));
+  // Bets on the same match share one history call (OddsPapi free quota is small).
+  const cache = new Map<string, any>();
   let done = 0;
   onProgress(0, todo.length);
   for (const b of todo) {
-    out.set(b.id, await fetchCloseForBet(apiKey, b, wait));
+    out.set(b.id, await fetchCloseForBet(apiKey, b, wait, cache));
     done += 1;
     onProgress(done, todo.length);
   }
@@ -508,12 +619,61 @@ export async function addApprovedBet(input: {
   await saveLedger(bets);
 }
 
+/** Log an in-play bet from the Live tab. Graded against Pinnacle 5 min later and by the feed's result. */
+export async function addLiveBet(input: {
+  lolesportsMatchId: string;
+  homeTeam: string;
+  awayTeam: string;
+  side: Side;
+  market: BetMarket;
+  mapNumber: number | null;
+  gameMinute: number | null;
+  book: string;
+  american: number;
+  stake: number | null;
+  modelP: number | null;
+}): Promise<LedgerBet[]> {
+  const bets = await loadLedger();
+  const now = new Date().toISOString();
+  bets.push({
+    id: `live-${now}`,
+    origin: 'app',
+    placedAt: now,
+    fixtureId: null,
+    commenceTime: null,
+    matchDate: now.slice(0, 10),
+    homeTeam: input.homeTeam,
+    awayTeam: input.awayTeam,
+    side: input.side,
+    team: input.side === 'home' ? input.homeTeam : input.awayTeam,
+    book: input.book,
+    american: input.american,
+    stake: input.stake,
+    modelP: input.modelP,
+    pinAtBet: null,
+    placed: true,
+    result: null,
+    close: null,
+    closeError: null,
+    kind: 'live',
+    market: input.market,
+    mapNumber: input.mapNumber,
+    gameMinute: input.gameMinute,
+    lolesportsMatchId: input.lolesportsMatchId,
+    resultSource: null,
+    gradeNote: null,
+  });
+  await saveLedger(bets);
+  return bets;
+}
+
 /** CSV of the ledger, for the model repo's timing analysis. */
 export function ledgerCsv(bets: LedgerBet[]): string {
   const head = [
     'id', 'placed_at', 'match_date', 'commence_time', 'fixture_id', 'home', 'away', 'team', 'book',
     'american', 'stake', 'model_p', 'placed', 'result', 'pin_close_home', 'pin_close_away',
-    'book_close_side', 'fair_close_p', 'clv', 'pnl',
+    'book_close_side', 'fair_close_p', 'clv', 'pnl', 'kind', 'market', 'map', 'game_minute',
+    'hours_before_start', 'edge_at_bet', 'result_source',
   ];
   const cell = (v: unknown) => {
     if (v === null || v === undefined) return '';
@@ -525,6 +685,8 @@ export function ledgerCsv(bets: LedgerBet[]): string {
       b.id, b.placedAt, b.matchDate, b.commenceTime, b.fixtureId, b.homeTeam, b.awayTeam, b.team, b.book,
       b.american, b.stake, b.modelP, b.placed, b.result, b.close?.pinHome, b.close?.pinAway,
       b.close?.bookSide, closeFairP(b)?.toFixed(4), clvOf(b)?.toFixed(4), pnlOf(b)?.toFixed(2),
+      kindOf(b), marketOf(b), b.mapNumber, b.gameMinute?.toFixed(1), hoursBeforeStart(b)?.toFixed(2),
+      edgeAtBet(b)?.toFixed(4), b.resultSource,
     ].map(cell).join(','),
   );
   return [head.join(','), ...lines].join('\n');
