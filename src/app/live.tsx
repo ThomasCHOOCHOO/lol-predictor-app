@@ -41,6 +41,8 @@ import {
   seriesWinProb,
   withNextBlue,
 } from '../model/seriesState';
+import { LiveBetLogger } from '../components/LiveBetLogger';
+import { canon } from '../model/clv';
 import { usePrediction } from '../state/PredictionContext';
 import { C, S } from '../theme';
 
@@ -817,6 +819,26 @@ export default function LiveScreen() {
                   )
                 )}
               </View>
+            )}
+
+            {blueModel && redModel && (
+              <LiveBetLogger
+                matchId={match.matchId}
+                blue={blueModel}
+                red={redModel}
+                mapNumber={game?.number ?? null}
+                gameMinute={betweenGames || !snap ? null : snap.minutes}
+                pMapBlue={
+                  nextMapP !== null && series
+                    ? canon(series.teamA) === canon(blueModel) ? nextMapP : 1 - nextMapP
+                    : shownP
+                }
+                pSeriesBlue={
+                  seriesP !== null && series
+                    ? canon(series.teamA) === canon(blueModel) ? seriesP : 1 - seriesP
+                    : null
+                }
+              />
             )}
 
             {snap && (
