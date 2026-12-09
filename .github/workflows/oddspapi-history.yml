@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: claude/project-thread-tjdlzc }
-      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes ${{ github.job == 'pull1' && 6 || 320 }}
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
       - name: Commit progress to the branch
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: claude/project-thread-tjdlzc }
-      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes ${{ github.job == 'pull1' && 6 || 320 }}
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
       - name: Commit progress to the branch
@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: claude/project-thread-tjdlzc }
-      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes 320
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes ${{ github.job == 'pull1' && 6 || 320 }}
         env:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
       - name: Commit progress to the branch
@@ -73,4 +73,23 @@ jobs:
           git config user.email github-actions@users.noreply.github.com
           git add research/oddspapi
           git commit -qm "OddsPapi history pull: progress (job 3)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
+  pull4:
+    needs: pull3
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-tjdlzc }
+      - run: python3 scripts/oddspapi_history_collect.py --out research/oddspapi --minutes ${{ github.job == 'pull1' && 6 || 320 }}
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Commit progress to the branch
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi
+          git commit -qm "OddsPapi history pull: progress (job 4)" || exit 0
           for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-tjdlzc && git push -q origin HEAD:claude/project-thread-tjdlzc && break; sleep 10; done
