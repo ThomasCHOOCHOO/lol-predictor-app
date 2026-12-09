@@ -93,6 +93,47 @@ export function contributionsV2(preLogit: number, s: LiveStateV2, m: LiveV2Json 
 const isElder = (d: string) => d.toLowerCase().includes('elder');
 
 /**
+ * Split each side's feed `dragons` list into elementals and elders without
+ * trusting the feed's label alone. Rule: once a team has 4 elemental drakes
+ * (soul), every later dragon, by either team, is an elder. A dragon labelled
+ * "elder" is always an elder.
+ * `prev` is the split from the previous frame (null for the first frame seen).
+ * On the first frame the order is unknown, so: a team with 4+ entries has
+ * soul (its first 4 are elementals), and the other team can hold at most 3
+ * elementals (anything past 3 is an elder).
+ */
+export interface DragonSplit {
+  blue: { elemental: number; elder: number };
+  red: { elemental: number; elder: number };
+}
+
+export function splitDragons(blue: string[], red: string[], prev: DragonSplit | null): DragonSplit {
+  const labelled = (l: string[]) => l.filter(isElder).length;
+  if (!prev) {
+    const nb = blue.length - labelled(blue);
+    const nr = red.length - labelled(red);
+    const cap = (n: number, other: number) => (other >= 4 ? Math.min(n, 3) : Math.min(n, 4));
+    const eb = nb >= 4 ? 4 : cap(nb, nr);
+    const er = nr >= 4 && nb < 4 ? 4 : cap(nr, nb);
+    return {
+      blue: { elemental: eb, elder: blue.length - eb },
+      red: { elemental: er, elder: red.length - er },
+    };
+  }
+  const out: DragonSplit = { blue: { ...prev.blue }, red: { ...prev.red } };
+  for (const side of ['blue', 'red'] as const) {
+    const list = side === 'blue' ? blue : red;
+    const known = out[side].elemental + out[side].elder;
+    for (let i = known; i < list.length; i++) {
+      const soulTaken = out.blue.elemental >= 4 || out.red.elemental >= 4;
+      if (soulTaken || isElder(list[i])) out[side].elder++;
+      else out[side].elemental++;
+    }
+  }
+  return out;
+}
+
+/**
  * Remembers WHEN each baron, elder and inhibitor was first seen, so buffs
  * (baron 180 s, elder 150 s) and inhibitor respawns (300 s) can be timed.
  * The feed only gives running counts. Objectives already taken before the
@@ -103,6 +144,8 @@ export class ObjectiveTracker {
   readonly gameId: string;
   private seen = new Map<string, number>();
   private started = false;
+  /** Elemental / elder split as of the last frame ingested. */
+  dragons: DragonSplit | null = null;
 
   constructor(gameId: string) {
     this.gameId = gameId;
@@ -113,12 +156,13 @@ export class ObjectiveTracker {
       if (f.gameState !== 'in_game') continue;
       if (f.blueTeam.totalGold <= 0 || f.redTeam.totalGold <= 0) continue; // empty-frame guard
       const when = this.started ? f.timestampMs : -Infinity;
+      this.dragons = splitDragons(f.blueTeam.dragons, f.redTeam.dragons, this.dragons);
       for (const side of ['blue', 'red'] as const) {
         const t = side === 'blue' ? f.blueTeam : f.redTeam;
         const counts: [string, number][] = [
           ['baron', t.barons],
           ['inhib', t.inhibitors],
-          ['elder', t.dragons.filter(isElder).length],
+          ['elder', this.dragons![side].elder],
         ];
         for (const [kind, n] of counts) {
           for (let i = 1; i <= n; i++) {
@@ -160,8 +204,9 @@ export function stateV2(
   }
   if (!f) return null;
   tracker.ingest(frames);
-  const nb = f.blueTeam.dragons.filter((d) => !isElder(d)).length;
-  const nr = f.redTeam.dragons.filter((d) => !isElder(d)).length;
+  const split = tracker.dragons ?? splitDragons(f.blueTeam.dragons, f.redTeam.dragons, null);
+  const nb = split.blue.elemental;
+  const nr = split.red.elemental;
   const now = f.timestampMs;
   const sgn = (b: boolean, r: boolean) => (b ? 1 : 0) - (r ? 1 : 0);
   return {
