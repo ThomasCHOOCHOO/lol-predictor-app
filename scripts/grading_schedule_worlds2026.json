@@ -1,0 +1,217 @@
+{
+ "_note": "Real getSchedule events (Worlds 2026), pulled 2026-12-09 from esports-api.lolesports.com, trimmed to the fields grading reads.",
+ "data": {
+  "schedule": {
+   "events": [
+    {
+     "startTime": "2026-10-24T22:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095025",
+      "teams": [
+       {
+        "name": "Hanwha Life Esports",
+        "code": "HLE",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 0
+        }
+       },
+       {
+        "name": "Gen.G Esports",
+        "code": "GEN",
+        "result": {
+         "outcome": "win",
+         "gameWins": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-10-24T23:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095027",
+      "teams": [
+       {
+        "name": "Dplus KIA",
+        "code": "DK",
+        "result": {
+         "outcome": "win",
+         "gameWins": 1
+        }
+       },
+       {
+        "name": "T1",
+        "code": "T1",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-10-25T17:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095045",
+      "teams": [
+       {
+        "name": "Invictus Gaming",
+        "code": "IG",
+        "result": {
+         "outcome": "win",
+         "gameWins": 1
+        }
+       },
+       {
+        "name": "Hanwha Life Esports",
+        "code": "HLE",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-10-25T18:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095047",
+      "teams": [
+       {
+        "name": "TOP ESPORTS",
+        "code": "TES",
+        "result": {
+         "outcome": "win",
+         "gameWins": 1
+        }
+       },
+       {
+        "name": "G2 Esports",
+        "code": "G2",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-10-29T23:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095069",
+      "teams": [
+       {
+        "name": "BILIBILI GAMING",
+        "code": "BLG",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 1
+        }
+       },
+       {
+        "name": "TOP ESPORTS",
+        "code": "TES",
+        "result": {
+         "outcome": "win",
+         "gameWins": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-11-05T22:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095097",
+      "teams": [
+       {
+        "name": "BILIBILI GAMING",
+        "code": "BLG",
+        "result": {
+         "outcome": "win",
+         "gameWins": 3
+        }
+       },
+       {
+        "name": "Dplus KIA",
+        "code": "DK",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-11-08T22:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095121",
+      "teams": [
+       {
+        "name": "BILIBILI GAMING",
+        "code": "BLG",
+        "result": {
+         "outcome": "win",
+         "gameWins": 3
+        }
+       },
+       {
+        "name": "T1",
+        "code": "T1",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "startTime": "2026-11-14T19:00:00Z",
+     "state": "completed",
+     "type": "match",
+     "match": {
+      "id": "115660540726095133",
+      "teams": [
+       {
+        "name": "Gen.G Esports",
+        "code": "GEN",
+        "result": {
+         "outcome": "loss",
+         "gameWins": 1
+        }
+       },
+       {
+        "name": "BILIBILI GAMING",
+        "code": "BLG",
+        "result": {
+         "outcome": "win",
+         "gameWins": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
