@@ -33,7 +33,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "parity": "node scripts/parity_check.mjs",
-    "live-v2-check": "node scripts/live_v2_check.mjs"
+    "live-v2-check": "node scripts/live_v2_check.mjs",
+    "grading-check": "node scripts/grading_check.mjs"
   },
   "private": true
 }

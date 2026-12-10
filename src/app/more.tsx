@@ -8,7 +8,7 @@ import { BALANCE_BOOKS, saveBalancesNow } from '../model/settings';
 import { C, S } from '../theme';
 
 const TOOLS: { href: Href; title: string; sub: string }[] = [
-  { href: '/clv', title: 'CLV', sub: 'Did your prices beat Pinnacle\'s close?' },
+  { href: '/clv', title: 'CLV and bet review', sub: 'Auto-graded bets, closing line value, what to cut' },
   { href: '/odds', title: 'All odds', sub: 'Every book, API keys, pinned books, arbs, screenshot import' },
   { href: '/kelly', title: 'Kelly calculator', sub: 'Size any price by hand' },
   { href: '/parlay', title: 'Derivatives', sub: 'Maps, handicaps, parlays, simulation' },
@@ -86,7 +86,7 @@ function Balances() {
         <Text style={S.btnText}>Save</Text>
       </Pressable>
       <Text style={[S.faint, { marginTop: 8 }]}>
-        Tracked for you: approved bets come off, wins you mark on CLV add back. Fix a number here after a deposit or withdrawal. Stakes are Kelly x the balance, whole dollars. Pinnacle at $0 still sets the fair price.
+        Tracked for you: approved bets come off, wins graded on CLV add back. Fix a number here after a deposit or withdrawal. Stakes are Kelly x the balance, whole dollars. Pinnacle at $0 still sets the fair price.
       </Text>
     </View>
   );
