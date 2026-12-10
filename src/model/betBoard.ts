@@ -1,6 +1,6 @@
-import { agreementAdjust, binNForP, decimalToAmerican, kelly, recommendKelly } from './kelly';
+import { binNForP, decimalToAmerican, kelly, recommendKelly } from './kelly';
 import { BookmakerOdds, OddsEvent, mapOddsTeamName } from './odds';
-import { blendSeries } from './marketBlend';
+import { marketRef } from './marketBlend';
 import { seriesConversion } from './predict';
 import type { CalibrationMode } from './types';
 
@@ -16,14 +16,27 @@ import type { CalibrationMode } from './types';
  * most expected profit (stake x edge) among those passing the rule is the bet.
  * Pinnacle is always the reference for the agreement check even with $0 there.
  *
- * p is the MARKET BLEND (marketBlend.ts, shipped 2026-12-08): the model's
- * map p blended with the market's de-vigged price (Pinnacle, else the
- * median book), weighted by hours to start. pModel keeps the model-only
- * number for display. With no market price, p falls back to the model.
+ * p is PINNACLE'S NO-VIG PRICE (since 2026-12-10, Thomas's call after
+ * lol-worlds-model reports/pinnacle_edge_test.md): on 2,034 2026 series the
+ * model added nothing to Pinnacle at any time before start, and the old
+ * model + market blend scored slightly worse than Pinnacle alone. The value
+ * that exists is a funded book paying clearly more than Pinnacle's fair price.
+ * So: edge = book decimal x Pinnacle fair p - 1, no Pinnacle quote = no bet,
+ * and guards against stale soft-book lines (the backtest found ~40% of 5%+
+ * gaps came from quotes 6+ h old):
+ *   - the book's quote must have changed within STALE_HOURS,
+ *   - an edge over MAX_EDGE (any side) is skipped as a likely bad line.
+ * The model is a sanity check only: modelNote flags a 10+ point disagreement.
  */
 
 export const ALERT_EDGE = 0.05;
 export const DOG_EDGE_CAP = 0.2;
+/** Any edge above this vs Pinnacle is more likely a stale or wrong line than value. */
+export const MAX_EDGE = 0.2;
+/** A funded book's quote older than this (last price change) is treated as stale. */
+export const STALE_HOURS = 6;
+/** Model vs Pinnacle gap (series p) that earns a warning on the bet. */
+export const MODEL_FLAG = 0.1;
 
 export type Side = 'home' | 'away';
 
@@ -57,9 +70,13 @@ export interface BetRow {
   pHome: number | null;
   /** Model-only P(home wins series), before the market blend. */
   pModel: number | null;
-  /** De-vigged market P(home wins series) the blend used, and where from. */
+  /** Pinnacle's no-vig P(home wins series), the fair price bets are measured on. */
   pMarket: number | null;
   marketSource: string | null;
+  /** Set when the model disagrees with Pinnacle on the bet side by MODEL_FLAG or more. */
+  modelNote: string | null;
+  /** Funded books dropped because their quote is older than STALE_HOURS. */
+  staleBooks: string[];
   /** The side to bet, when the rule says BET. */
   bet: SidePick | null;
   /** Best value on each side among the user's books, for display. */
@@ -88,18 +105,10 @@ function sizeAt(
   const k = kelly(decimal, p);
   const roi = p * decimal - 1;
   let frac: 0 | 0.25 | 0.5 | 1 = 0;
-  let pinnacleNote: string | null = null;
+  const pinnacleNote: string | null = null;
   if (k && k.bet) {
     frac = recommendKelly(k.edge, binNForP(k.p)).frac;
-    const pin = e.bookmakers.find((b) => b.key === 'pinnacle');
-    if (pin && book.key !== 'pinnacle') {
-      const dX = side === 'home' ? pin.home : pin.away;
-      const dO = side === 'home' ? pin.away : pin.home;
-      const agr = agreementAdjust(k.p, decimal, dX, dO, frac);
-      frac = agr.adjFrac;
-      if (agr.agrees === false) pinnacleNote = 'Pinnacle disagrees, stake halved';
-      else if (agr.agrees === true) pinnacleNote = 'Pinnacle agrees';
-    }
+    // p is Pinnacle's own fair price, so the old Pinnacle-agreement halving no longer applies.
     if (p < 0.5 && frac > 0.25) frac = 0.25;
   }
   const fStar = k ? Math.max(0, k.fStar) : 0;
@@ -160,6 +169,7 @@ function pickSide(
 function passesRule(s: SidePick, bestOf: number): string | null {
   if (bestOf < 3) return 'Bo1, skipped by your rule';
   if (s.roi < ALERT_EDGE) return null;
+  if (s.roi > MAX_EDGE) return `Edge over ${Math.round(MAX_EDGE * 100)}% vs Pinnacle, likely a stale line, skipped`;
   if (s.p < 0.5 && s.roi > DOG_EDGE_CAP) return 'Underdog edge over 20%, skipped by your rule';
   if (s.stake <= 0) return s.fStar > 0 && s.frac > 0 ? 'Stake rounds to $0, skipped' : null;
   return 'ok';
@@ -180,41 +190,51 @@ export function buildBetRow(
   const started = !!e.commenceTime && new Date(e.commenceTime).getTime() <= opts.now;
   const homeM = mapOddsTeamName(e.homeTeam);
   const awayM = mapOddsTeamName(e.awayTeam);
-  const books = e.bookmakers.filter((b) => opts.myBooks.has(b.key));
-  const base = { event: e, bestOf: opts.bestOf, started };
-  if (!homeM || !awayM) {
-    return {
-      ...base, modelOk: false, pHome: null, pModel: null, pMarket: null, marketSource: null,
-      bet: null, home: null, away: null, reason: 'Team not in the model',
-    };
+  const mine = e.bookmakers.filter((b) => opts.myBooks.has(b.key));
+  const fresh = (b: BookmakerOdds) => {
+    const t = b.lastUpdate ? Date.parse(b.lastUpdate) : NaN;
+    return Number.isFinite(t) && opts.now - t <= STALE_HOURS * 3_600_000;
+  };
+  const books = mine.filter(fresh);
+  const staleBooks = mine.filter((b) => !fresh(b)).map((b) => b.title);
+  const base = { event: e, bestOf: opts.bestOf, started, staleBooks };
+  const ref = marketRef(e);
+  const pin = ref && ref.source === 'Pinnacle' ? ref.pSeries : null;
+  const conv = homeM && awayM ? seriesConversion(homeM, awayM, opts.bestOf, opts.calibration) : null;
+  const mk = { pModel: conv ? conv.pSeries : null, pMarket: pin, marketSource: pin !== null ? 'Pinnacle' : null };
+  const empty = { bet: null, home: null, away: null, modelNote: null };
+  if (pin === null) {
+    return { ...base, ...mk, ...empty, modelOk: !!conv, pHome: null, reason: 'No Pinnacle price yet' };
   }
-  const conv = seriesConversion(homeM, awayM, opts.bestOf, opts.calibration);
-  const blend = blendSeries(conv.pMapAsBlue, conv.pMapAsRed, opts.bestOf, e, opts.now);
-  const pHome = blend ? blend.pSeries : conv.pSeries;
-  const mk = { pModel: conv.pSeries, pMarket: blend?.marketSeries ?? null, marketSource: blend?.marketSource ?? null };
+  const pHome = pin;
   const home = pickSide(e, 'home', pHome, books, opts.bankroll, opts.bestOf, opts.balances);
   const away = pickSide(e, 'away', 1 - pHome, books, opts.bankroll, opts.bestOf, opts.balances);
+  const noteFor = (s: SidePick | null) => {
+    if (!s || mk.pModel === null) return null;
+    const m = s.side === 'home' ? mk.pModel : 1 - mk.pModel;
+    return Math.abs(m - s.p) >= MODEL_FLAG
+      ? `Model disagrees: ${Math.round(m * 100)}% vs Pinnacle ${Math.round(s.p * 100)}%`
+      : null;
+  };
+  const row = { ...base, ...mk, modelOk: !!conv, pHome, home, away };
   if (!home && !away) {
-    return { ...base, ...mk, modelOk: true, pHome, bet: null, home, away, reason: 'No price at your books' };
+    const reason = staleBooks.length ? `Only stale prices at your books (${staleBooks.join(', ')})` : 'No price at your books';
+    return { ...row, bet: null, modelNote: null, reason };
   }
   const cands = [home, away]
     .filter((s): s is SidePick => s !== null)
     .sort((a, b) => b.expProfit - a.expProfit || b.roi - a.roi);
   for (const s of cands) {
     const r = passesRule(s, opts.bestOf);
-    if (r === 'ok') return { ...base, ...mk, modelOk: true, pHome, bet: s, home, away, reason: '' };
-    if (r) return { ...base, ...mk, modelOk: true, pHome, bet: null, home, away, reason: r };
+    if (r === 'ok') return { ...row, bet: s, modelNote: noteFor(s), reason: '' };
+    if (r) return { ...row, bet: null, modelNote: null, reason: r };
   }
   const top = cands[0];
   return {
-    ...base,
-    ...mk,
-    modelOk: true,
-    pHome,
+    ...row,
     bet: null,
-    home,
-    away,
-    reason: top.roi > 0 ? `Edge ${(top.roi * 100).toFixed(1)}%, under your 5% bar` : 'No edge',
+    modelNote: null,
+    reason: top.roi > 0 ? `${top.book.title} beats Pinnacle by ${(top.roi * 100).toFixed(1)}%, under your 5% bar` : 'No book beats Pinnacle',
   };
 }
 

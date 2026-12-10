@@ -104,7 +104,7 @@ export function BetSheet({
           <Text style={st.k}>Stake{isBet ? ` · ${pick.kellyLabel}` : ''}</Text>
           <Text style={[st.stake, !isBet && { color: C.dim }]}>{isBet ? fmtDollars(pick.stake) : '$0'}</Text>
           <Text style={st.v}>
-            Model {fmtPct(pick.p, 0)} · edge {pick.roi >= 0 ? '+' : ''}{fmtPct(pick.roi)}
+            Pinnacle fair {fmtPct(pick.p, 0)} · edge {pick.roi >= 0 ? '+' : ''}{fmtPct(pick.roi)}
           </Text>
           {isBet && (pick.alternatives?.length ?? 0) > 0 && (
             <Text style={st.v}>
@@ -132,6 +132,7 @@ export function BetSheet({
         </View>
 
         {pick.pinnacleNote ? <Text style={st.note}>{pick.pinnacleNote}</Text> : null}
+        {isBet && row.modelNote ? <Text style={[st.note, { color: C.amber }]}>{row.modelNote}</Text> : null}
         {warn ? <Text style={[st.note, { color: C.amber }]}>{warn}</Text> : null}
 
         {decided === 'APPROVE' ? (

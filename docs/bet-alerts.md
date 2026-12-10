@@ -48,7 +48,7 @@ Free tier is ~250 requests/month, shared with the app's Refresh button. The job
 keeps 150 for itself by default and spreads them evenly over the days left in the month:
 
 - Fixture list: 1 request a day.
-- Odds: 1 request per match, once when it is 24 to 48 hours from start (up to two retries, 4 h apart, if no prices yet). The model's edge is against early prices, not the close. Repo variables `LEAD_MIN_HOURS` / `LEAD_MAX_HOURS` change the window.
+- Odds: 1 request per match, once when it is 1 to 6 hours from start (up to two retries, 2 h apart, if Pinnacle or your books had no price yet). Since 2026-12-10 an alert means one of your books pays 5%+ more than Pinnacle's no-vig price on a quote that changed in the last 6 h (edges over 20% are skipped as likely stale lines); the model only adds a warning when it disagrees with Pinnacle by 10+ points. Pinnacle usually opens under a day before start, so earlier checks mostly found no Pinnacle price. Repo variables `PRICE_LEAD_MIN_HOURS` / `PRICE_LEAD_MAX_HOURS` change the window.
 - Hourly runs with nothing due cost nothing.
 
 When a day's share is gone, later matches that day are not priced. If the month's
