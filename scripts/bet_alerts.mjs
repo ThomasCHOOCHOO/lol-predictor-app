@@ -10,10 +10,13 @@
  *  The checker keeps its own monthly budget (ALERT_BUDGET, default 150) and
  *  spreads it evenly over the days left in the month:
  *    - fixtures list: 1 request, at most once per FIXTURE_REFRESH_HOURS (24)
- *    - odds: 1 request per fixture, once when it is 24-48 h from start
- *      (LEAD_MIN_HOURS / LEAD_MAX_HOURS), plus up to two retries if the books
- *      had no prices yet. The backtest found the model's edge is against early
- *      prices, not the close, and the market blend shrinks edges near start.
+ *    - odds: 1 request per fixture, once when it is 1-6 h from start
+ *      (PRICE_LEAD_MIN_HOURS / PRICE_LEAD_MAX_HOURS), plus up to two retries
+ *      2 h apart if Pinnacle or the funded books had no price yet. Since
+ *      2026-12-10 a bet is a funded book beating Pinnacle's no-vig price
+ *      (betBoard.ts); Pinnacle's first quote is a median 19 h before start
+ *      and only ~35% of 2026 series had one at T-24h, vs ~92% at T-6h
+ *      (lol-worlds-model reports/pinnacle_edge_test.md).
  *  An hourly run with nothing due makes zero requests.
  *
  *  Usage:
@@ -56,9 +59,10 @@ const CFG = {
   stateFile: env('STATE_FILE', join(appDir, '.alert-state/state.json')),
 };
 CFG.books = Object.entries(CFG.balances).filter(([, v]) => v > 0).map(([k]) => k);
-const LEAD_MIN_H = parseFloat(env('LEAD_MIN_HOURS', '24')); // price once inside this window
-const LEAD_MAX_H = parseFloat(env('LEAD_MAX_HOURS', '48'));
-const RETRY_AFTER_H = 4; // another look when the books had no prices yet
+// New names (not LEAD_*): repo vars set for the old 24-48 h window must not carry over.
+const LEAD_MIN_H = parseFloat(env('PRICE_LEAD_MIN_HOURS', '1')); // price once inside this window
+const LEAD_MAX_H = parseFloat(env('PRICE_LEAD_MAX_HOURS', '6'));
+const RETRY_AFTER_H = 2; // another look when Pinnacle or the books had no price yet
 const MAX_TRIES = 3;
 const FIXTURE_REFRESH_H = parseFloat(env('FIXTURE_REFRESH_HOURS', '24'));
 const RESEND_DECIMAL_GAIN = 0.05; // re-alert the same pick only if the price got this much better
@@ -169,13 +173,14 @@ export function alertMessage(row, bestOf) {
   const link = resolveBetLink(b.book.key, b.book, b.side);
   const appLink = `${CFG.appUrl}?alert=${encodeAlert({ side: b.side, bestOf, event: e }, [b.book.key])}`;
   const lines = [
-    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}, ${b.balance ? fmtPct(b.stake / b.balance) : '?'} of your ${b.book.title} money) · model ${fmtPct(b.p)} · edge +${fmtPct(b.roi)}`,
+    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}, ${b.balance ? fmtPct(b.stake / b.balance) : '?'} of your ${b.book.title} money) · Pinnacle fair ${fmtPct(b.p)} · edge +${fmtPct(b.roi)} vs Pinnacle`,
     `${e.homeTeam} vs ${e.awayTeam} · ${fmtWhen(e.commenceTime)} Toronto · Bo${bestOf} assumed`,
   ];
   if (b.cappedAt !== null) lines.push(`Capped at your ${b.book.title} balance`);
   if (b.alternatives?.length) lines.push(`Also: ${b.alternatives.map((a) => `${a.book} ${fmtAmerican(a.american)} $${a.stake}`).join(' · ')}`);
   lines.push('Tap for the exact stake on your tracked balance.');
   if (b.pinnacleNote) lines.push(b.pinnacleNote);
+  if (row.modelNote) lines.push(row.modelNote);
   lines.push('Check the price at the book before you confirm.');
   const actions = [{ action: 'view', label: 'Approve in app', url: appLink, clear: true }];
   if (link) actions.push({ action: 'view', label: `Open ${b.book.title}`, url: link.url });
@@ -271,7 +276,10 @@ async function main() {
       x.pricedAt = now;
       x.tries = (x.tries ?? 0) + 1;
       const event = parseOddsPapiEvent(x.f, odds);
-      x.noPrices = !event || !event.bookmakers.some((b) => CFG.books.includes(b.key));
+      x.noPrices =
+        !event ||
+        !event.bookmakers.some((b) => b.key === 'pinnacle') ||
+        !event.bookmakers.some((b) => CFG.books.includes(b.key));
       if (!event) continue;
       const row = buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: CFG.bestOf, bankroll: CFG.bankroll, calibration: CFG.calibration, now, balances: CFG.balances });
       const label = `${event.homeTeam} vs ${event.awayTeam}`;

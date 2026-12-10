@@ -229,10 +229,16 @@ function MatchCard({ row, onOpen }: { row: BetRow; onOpen: (side: 'home' | 'away
         isBet={b?.side === 'away'}
         onPress={() => row.away && onOpen('away')}
       />
-      {row.pMarket !== null && row.pModel !== null ? (
+      {row.pMarket !== null ? (
         <Text style={S.faint} numberOfLines={1}>
-          {e.homeTeam}: model {fmtPct(row.pModel, 0)} · {row.marketSource} {fmtPct(row.pMarket, 0)} → blend{' '}
-          {row.pHome !== null ? fmtPct(row.pHome, 0) : '—'}
+          {e.homeTeam}: Pinnacle fair {fmtPct(row.pMarket, 0)}
+          {row.pModel !== null ? ` · model ${fmtPct(row.pModel, 0)}` : ''}
+          {row.staleBooks.length ? ` · stale: ${row.staleBooks.join(', ')}` : ''}
+        </Text>
+      ) : null}
+      {b && row.modelNote ? (
+        <Text style={[S.faint, { color: C.amber }]} numberOfLines={1}>
+          {row.modelNote}
         </Text>
       ) : null}
       {b ? (
