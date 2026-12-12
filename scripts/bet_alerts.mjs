@@ -65,6 +65,25 @@ const LEAD_MAX_H = parseFloat(env('PRICE_LEAD_MAX_HOURS', '6'));
 const RETRY_AFTER_H = 2; // another look when Pinnacle or the books had no price yet
 const MAX_TRIES = 3;
 const FIXTURE_REFRESH_H = parseFloat(env('FIXTURE_REFRESH_HOURS', '24'));
+// Tournaments where, in 2026, under 40% of fixtures had both a Pinnacle price
+// and a funded-book price (research/oddspapi, model repo reports/pinnacle_edge_test.md
+// section 5). No Pinnacle or no funded book = no bet, so pricing them wastes
+// the OddsPapi budget. Override with SKIP_TOURNAMENTS (JSON list, [] = none).
+// Matched case-insensitively as a substring of the fixture's tournamentName.
+export const DEFAULT_SKIP_TOURNAMENTS = [
+  'NLC', 'Arabian League', 'LJL', 'HLL', 'LRN', 'LRS', 'Esport Balkan League', 'Finnish Pro League',
+  'Streamers Clash', 'VCS', 'PCS', 'LPLOL', 'Hitpoint Masters', 'LIT',
+];
+const SKIP_TOURNAMENTS = JSON.parse(env('SKIP_TOURNAMENTS', JSON.stringify(DEFAULT_SKIP_TOURNAMENTS)));
+export function skipTournament(name, list = SKIP_TOURNAMENTS) {
+  const n = String(name ?? '').toLowerCase();
+  if (!n) return false;
+  return list.some((t) => {
+    const k = String(t).toLowerCase();
+    // short codes (LIT, LRN, ...) must match a whole word, not part of another name
+    return k.length <= 5 ? new RegExp(`(^|[^a-z])${k.replace(/[^a-z0-9]/g, '')}([^a-z]|$)`).test(n) : n.includes(k);
+  });
+}
 const RESEND_DECIMAL_GAIN = 0.05; // re-alert the same pick only if the price got this much better
 const API = 'https://api.oddspapi.io/v4';
 const H = 3600e3;
@@ -258,6 +277,7 @@ async function main() {
     // 2. price fixtures due inside the window, soonest first
     const due = Object.entries(state.fixtures)
       .filter(([, x]) => {
+        if (skipTournament(x.f.tournamentName)) return false;
         const lead = (Date.parse(x.f.startTime) - now) / H;
         if (lead < LEAD_MIN_H || lead > LEAD_MAX_H) return false;
         if (!x.pricedAt) return true;

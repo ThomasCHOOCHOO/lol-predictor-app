@@ -49,6 +49,7 @@ keeps 150 for itself by default and spreads them evenly over the days left in th
 
 - Fixture list: 1 request a day.
 - Odds: 1 request per match, once when it is 1 to 6 hours from start (up to two retries, 2 h apart, if Pinnacle or your books had no price yet). Since 2026-12-10 an alert means one of your books pays 5%+ more than Pinnacle's no-vig price on a quote that changed in the last 6 h (edges over 20% are skipped as likely stale lines); the model only adds a warning when it disagrees with Pinnacle by 10+ points. Pinnacle usually opens under a day before start, so earlier checks mostly found no Pinnacle price. Repo variables `PRICE_LEAD_MIN_HOURS` / `PRICE_LEAD_MAX_HOURS` change the window.
+- Skipped tournaments (2026-12-12): leagues where under 40% of 2026 fixtures had both a Pinnacle and a funded-book price (NLC, Arabian League, LJL, HLL, LRN, LRS, Balkan, Finnish, Streamers Clash, VCS, PCS, LPLOL, Hitpoint Masters, LIT) are never priced, since no Pinnacle or no funded book means no bet. About a third of 2026 fixtures were in that group. Repo variable `SKIP_TOURNAMENTS` (JSON list, `[]` for none) overrides it.
 - Hourly runs with nothing due cost nothing.
 
 When a day's share is gone, later matches that day are not priced. If the month's
