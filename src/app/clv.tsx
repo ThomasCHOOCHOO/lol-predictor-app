@@ -15,6 +15,8 @@ import {
   pnlOf,
   saveLedger,
   summarize,
+  slipSummary,
+  SLIP_TARGET,
   updateLedgerBet,
   type LedgerBet,
 } from '../model/clv';
@@ -78,6 +80,7 @@ export default function ClvScreen() {
   );
 
   const sum = useMemo(() => summarize(bets), [bets]);
+  const slip = useMemo(() => slipSummary(bets), [bets]);
   const review = useMemo(() => reviewBets(bets, (k) => BOOK_TITLES[k] ?? k), [bets]);
   const sorted = useMemo(() => [...bets].sort((a, b) => b.matchDate.localeCompare(a.matchDate)), [bets]);
 
@@ -133,6 +136,11 @@ export default function ClvScreen() {
             {sum.ci
               ? `95% range ${(sum.ci[0] * 100).toFixed(1)}% to ${(sum.ci[1] * 100).toFixed(1)}%${sum.ci[0] > 0 ? ', edge confirmed' : sum.ci[1] < 0 ? ', model is behind the market' : ', not proven yet'}`
               : `Need 10+ closes for a 95% range (have ${sum.withClose}). About 50 gives a real read.`}
+          </Text>
+          <Text style={[S.faint, { marginTop: 4 }]}>
+            {slip.checked > 0
+              ? `Slip check: ${slip.fillable} of ${slip.checked} alerts fillable at the shown price (${Math.round((slip.rate ?? 0) * 100)}%, target ${Math.round(SLIP_TARGET * 100)}%)`
+              : 'Slip check: enter the slip price after Approve to see how often alerts can really be filled.'}
           </Text>
           <View style={st.tiles}>
             <Tile k="Bets" v={String(sum.counted)} />

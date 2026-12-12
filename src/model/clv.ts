@@ -83,6 +83,13 @@ export interface LedgerBet {
   resultSource?: 'auto' | 'manual' | null;
   /** Why a result could not be graded automatically. */
   gradeNote?: string | null;
+  /* ---- slip-price check (roadmap item 2, Dec 2026): can alerts actually be filled? ---- */
+  /** The price the app showed when you approved (american is replaced by the slip price). */
+  alertedAmerican?: number | null;
+  /** The price on the book's bet slip, as you entered it. null = not entered yet. */
+  slipAmerican?: number | null;
+  /** 'gone' = the book no longer offered the bet. */
+  slipStatus?: 'ok' | 'gone' | null;
 }
 
 export type BetKind = 'pre' | 'live';
@@ -590,7 +597,7 @@ export async function addApprovedBet(input: {
   stake: number | null;
   modelP: number | null;
   pinAtBet: number | null;
-}): Promise<void> {
+}): Promise<string> {
   const bets = await loadLedger();
   const now = new Date().toISOString();
   const fixtureId = input.eventId.startsWith('oddspapi:') ? input.eventId.slice('oddspapi:'.length) : null;
@@ -615,8 +622,46 @@ export async function addApprovedBet(input: {
     result: null,
     close: null,
     closeError: null,
+    alertedAmerican: input.american,
+    slipAmerican: null,
+    slipStatus: null,
   });
   await saveLedger(bets);
+  return `app-${now}`;
+}
+
+/** A slip counts as fillable when the book still offered the bet at no worse
+ * than 0.02 decimal below the price the app showed. */
+export const SLIP_TOLERANCE = 0.02;
+export const SLIP_TARGET = 0.7;
+
+export function isFillable(b: Pick<LedgerBet, 'alertedAmerican' | 'slipAmerican' | 'slipStatus'>): boolean | null {
+  if (b.slipStatus === 'gone') return false;
+  if (b.slipStatus !== 'ok' || b.slipAmerican == null || b.alertedAmerican == null) return null;
+  const got = americanToDecimal(b.slipAmerican);
+  const want = americanToDecimal(b.alertedAmerican);
+  if (got === null || want === null) return null;
+  return got >= want - SLIP_TOLERANCE - 1e-9;
+}
+
+export function slipSummary(bets: LedgerBet[]): { checked: number; fillable: number; rate: number | null } {
+  const v = bets.map(isFillable).filter((x): x is boolean => x !== null);
+  const fillable = v.filter(Boolean).length;
+  return { checked: v.length, fillable, rate: v.length ? fillable / v.length : null };
+}
+
+/** Record what the slip showed. slipAmerican null = the bet was gone (not placed).
+ * The bet's price becomes the slip price, so CLV and P/L use what you really got. */
+export async function recordSlip(id: string, slipAmerican: number | null): Promise<LedgerBet[]> {
+  const bets = await loadLedger();
+  const b = bets.find((x) => x.id === id);
+  if (!b) return bets;
+  const alerted = b.alertedAmerican ?? b.american;
+  const patch: Partial<LedgerBet> =
+    slipAmerican === null
+      ? { alertedAmerican: alerted, slipAmerican: null, slipStatus: 'gone', placed: false }
+      : { alertedAmerican: alerted, slipAmerican, slipStatus: 'ok', american: slipAmerican };
+  return updateLedgerBet(id, patch);
 }
 
 /** Log an in-play bet from the Live tab. Graded against Pinnacle 5 min later and by the feed's result. */
