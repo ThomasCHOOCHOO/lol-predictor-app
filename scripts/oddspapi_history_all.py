@@ -112,12 +112,21 @@ def collect_fixtures(out, since, until):
     return rows
 
 
+# Series winner, total maps 2.5-5.5, map handicaps -2.5..+2.5, map 1-5 winners.
+# Everything else (kills, correct score, ...) is dropped: all markets ran to
+# ~100 KB per fixture, too big for git.
+KEEP = {"181", "183", "185", "187", "189"} | {str(m) for m in range(1817, 1846, 2)} | \
+    {"1847", "1849", "1851", "1853", "1855"}
+
+
 def slim(js):
-    """All markets: {slug: {marketId: {outcomeId: [[createdAt, price, active], ...]}}}."""
+    """Kept markets: {slug: {marketId: {outcomeId: [[createdAt, price, active], ...]}}}."""
     books = {}
     for slug, b in ((js or {}).get("bookmakers") or {}).items():
         mk = {}
         for mid, m in (((b or {}).get("markets")) or {}).items():
+            if str(mid) not in KEEP:
+                continue
             outs = {}
             for oid, o in ((m or {}).get("outcomes") or {}).items():
                 pts = []
@@ -145,9 +154,7 @@ def collect_hist(out, fixtures, books, deadline):
             log("time budget reached, stopping (next job resumes)")
             break
         js = get("historical-odds", {"fixtureId": f["fixtureId"], "bookmakers": books}, gap=5.3)
-        if i < 2 and isinstance(js, dict) and "_error" not in js:
-            with open(os.path.join(out, f"sample_raw_{tag}_{i}.json"), "w") as fh:
-                json.dump(js, fh)
+
         if isinstance(js, dict) and js.get("_error") == 402:
             log("quota exhausted (historical-odds refuses once quota is spent); stopping")
             break
