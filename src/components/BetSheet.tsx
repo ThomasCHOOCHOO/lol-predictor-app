@@ -1,10 +1,10 @@
 import * as Linking from 'expo-linking';
 import React, { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ONTARIO_BOOK_HOME, betLinkNote, resolveBetLink } from '../model/betLinks';
 import { isTestEvent } from '../model/alertLink';
 import { appendBetDecision } from '../model/betLog';
-import { addApprovedBet } from '../model/clv';
+import { addApprovedBet, recordSlip } from '../model/clv';
 import { fmtAmerican, fmtDollars, type BetRow, type SidePick } from '../model/betBoard';
 import { fmtPct } from '../model/kelly';
 import { C } from '../theme';
@@ -27,6 +27,9 @@ export function BetSheet({
 }) {
   const [decided, setDecided] = useState<'APPROVE' | 'SKIP' | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  const [betId, setBetId] = useState<string | null>(null);
+  const [slipText, setSlipText] = useState('');
+  const [slipSaved, setSlipSaved] = useState<string | null>(null);
   const e = row.event;
   const link = resolveBetLink(pick.book.key, pick.book, pick.side);
   const isBet = row.bet !== null && row.bet.side === pick.side;
@@ -63,7 +66,7 @@ export function BetSheet({
     if (isTestEvent(e.id)) return; // test alert: never logged
     await record('APPROVE');
     const pin = e.bookmakers.find((b) => b.key === 'pinnacle');
-    await addApprovedBet({
+    const id = await addApprovedBet({
       eventId: e.id,
       commenceTime: e.commenceTime,
       homeTeam: e.homeTeam,
@@ -75,7 +78,17 @@ export function BetSheet({
       modelP: pick.p,
       pinAtBet: pin ? (pick.side === 'home' ? pin.home : pin.away) : null,
     });
+    setBetId(id);
   };
+  const saveSlip = async (american: number | null) => {
+    if (!betId) return;
+    await recordSlip(betId, american);
+    setSlipSaved(american === null ? 'Saved: not offered, marked not placed.' : `Saved: slip price ${fmtAmerican(american)}.`);
+  };
+  const slipNum = (() => {
+    const v = Number(slipText.trim().replace(/^\+/, ''));
+    return Number.isFinite(v) && Math.abs(v) >= 100 ? Math.round(v) : null;
+  })();
   const skip = async () => {
     if (!isTestEvent(e.id)) await record('SKIP');
     onClose();
@@ -140,6 +153,37 @@ export function BetSheet({
             <Text style={st.done}>
               Approved. Confirm {isBet ? fmtDollars(pick.stake) : 'your stake'} at {fmtAmerican(pick.american)} on {pick.book.title}.
             </Text>
+            {betId && !slipSaved && (
+              <View style={st.slipBox}>
+                <Text style={st.k}>Price on your bet slip?</Text>
+                <View style={st.slipRow}>
+                  <Pressable style={st.slipBtn} onPress={() => void saveSlip(pick.american)} accessibilityRole="button">
+                    <Text style={st.slipBtnText}>Same {fmtAmerican(pick.american)}</Text>
+                  </Pressable>
+                  <TextInput
+                    style={st.slipInput}
+                    value={slipText}
+                    onChangeText={setSlipText}
+                    placeholder="e.g. -120"
+                    placeholderTextColor={C.dim}
+                    keyboardType="numbers-and-punctuation"
+                    accessibilityLabel="Slip price, American odds"
+                  />
+                  <Pressable
+                    style={[st.slipBtn, slipNum === null && { opacity: 0.4 }]}
+                    disabled={slipNum === null}
+                    onPress={() => slipNum !== null && void saveSlip(slipNum)}
+                    accessibilityRole="button"
+                  >
+                    <Text style={st.slipBtnText}>Save</Text>
+                  </Pressable>
+                </View>
+                <Pressable onPress={() => void saveSlip(null)} hitSlop={8} accessibilityRole="button">
+                  <Text style={st.link}>Not offered any more</Text>
+                </Pressable>
+              </View>
+            )}
+            {slipSaved && <Text style={st.hint}>{slipSaved}</Text>}
             <Text style={st.hint}>Logged for CLV. If you got a different price or skipped it, fix it in More, CLV.</Text>
             <View style={st.links}>
               {link && (
@@ -181,6 +225,21 @@ export function BetSheet({
 }
 
 const st = StyleSheet.create({
+  slipBox: { marginTop: 12, gap: 8 },
+  slipRow: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  slipBtn: { backgroundColor: C.card2, borderRadius: 12, minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
+  slipBtnText: { color: C.text, fontSize: 15, fontWeight: '700' },
+  slipInput: {
+    flex: 1,
+    minWidth: 90,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    color: C.text,
+    fontSize: 16,
+    paddingHorizontal: 12,
+  },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     backgroundColor: C.card,
