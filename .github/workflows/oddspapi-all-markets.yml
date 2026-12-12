@@ -1,0 +1,95 @@
+name: OddsPapi all-markets history pull (research, one-off)
+
+# Pre-season roadmap item 3: re-pulls 2026 history for the ~2,340 fixtures
+# Pinnacle priced, keeping ALL markets (map handicap, total maps, ...), for a
+# book-vs-Pinnacle backtest. Runs only on pushes to the research branch, never
+# on main. historical-odds is free on OddsPapi; the fixtures list is reused, so
+# quota cost is ~1 request (markets list). Never places bets.
+
+on:
+  push:
+    branches: [claude/project-thread-x3pzmz]
+    paths: [.github/workflows/oddspapi-all-markets.yml, scripts/oddspapi_history_all.py]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: oddspapi-all-markets
+  cancel-in-progress: false
+
+jobs:
+  pull1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-x3pzmz }
+      - run: python3 scripts/oddspapi_history_all.py --out research/oddspapi_all --only research/oddspapi_all/pinnacle_fixture_ids.txt --passes "pinnacle,bet365,betrivers;betway" --minutes 6
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Commit progress to the branch
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi_all
+          git commit -qm "OddsPapi all-markets pull: progress (job 1)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-x3pzmz && git push -q origin HEAD:claude/project-thread-x3pzmz && break; sleep 10; done
+  pull2:
+    needs: pull1
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-x3pzmz }
+      - run: python3 scripts/oddspapi_history_all.py --out research/oddspapi_all --only research/oddspapi_all/pinnacle_fixture_ids.txt --passes "pinnacle,bet365,betrivers;betway" --minutes 320
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Commit progress to the branch
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi_all
+          git commit -qm "OddsPapi all-markets pull: progress (job 2)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-x3pzmz && git push -q origin HEAD:claude/project-thread-x3pzmz && break; sleep 10; done
+  pull3:
+    needs: pull2
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-x3pzmz }
+      - run: python3 scripts/oddspapi_history_all.py --out research/oddspapi_all --only research/oddspapi_all/pinnacle_fixture_ids.txt --passes "pinnacle,bet365,betrivers;betway" --minutes 320
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Commit progress to the branch
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi_all
+          git commit -qm "OddsPapi all-markets pull: progress (job 3)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-x3pzmz && git push -q origin HEAD:claude/project-thread-x3pzmz && break; sleep 10; done
+  pull4:
+    needs: pull3
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-x3pzmz }
+      - run: python3 scripts/oddspapi_history_all.py --out research/oddspapi_all --only research/oddspapi_all/pinnacle_fixture_ids.txt --passes "pinnacle,bet365,betrivers;betway" --minutes 320
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Commit progress to the branch
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add research/oddspapi_all
+          git commit -qm "OddsPapi all-markets pull: progress (job 4)" || exit 0
+          for i in 1 2 3 4; do git pull -q --rebase origin claude/project-thread-x3pzmz && git push -q origin HEAD:claude/project-thread-x3pzmz && break; sleep 10; done
