@@ -585,6 +585,29 @@ export async function updateLedgerBet(id: string, patch: Partial<LedgerBet>): Pr
   return bets;
 }
 
+/**
+ * An open app bet for the same match, side and book: still counted as placed
+ * (or not yet confirmed) and not graded. Approving the same pick again (a
+ * second tap, or the alert link opened twice) returns this one instead of
+ * logging a second bet and taking the stake off the balance twice. A bet
+ * marked "Not placed" doesn't count, so the pick can be approved again.
+ */
+export function findOpenDuplicate(
+  bets: LedgerBet[],
+  input: { eventId: string; commenceTime: string; homeTeam: string; awayTeam: string; side: Side; book: string },
+): LedgerBet | null {
+  const fixtureId = input.eventId.startsWith('oddspapi:') ? input.eventId.slice('oddspapi:'.length) : null;
+  const start = input.commenceTime || null;
+  return (
+    bets.find((b) => {
+      if (b.origin !== 'app' || b.placed === false || b.result !== null) return false;
+      if (b.side !== input.side || b.book !== input.book) return false;
+      if (fixtureId && b.fixtureId) return b.fixtureId === fixtureId;
+      return b.homeTeam === input.homeTeam && b.awayTeam === input.awayTeam && (b.commenceTime ?? null) === start;
+    }) ?? null
+  );
+}
+
 /** Called on APPROVE from a Bets slip. The OddsPapi id is kept when the event came from OddsPapi. */
 export async function addApprovedBet(input: {
   eventId: string;
@@ -599,6 +622,8 @@ export async function addApprovedBet(input: {
   pinAtBet: number | null;
 }): Promise<string> {
   const bets = await loadLedger();
+  const dup = findOpenDuplicate(bets, input);
+  if (dup) return dup.id;
   const now = new Date().toISOString();
   const fixtureId = input.eventId.startsWith('oddspapi:') ? input.eventId.slice('oddspapi:'.length) : null;
   const start = input.commenceTime || null;
