@@ -1,7 +1,8 @@
 name: Bet alerts (phone push)
 
 # Hourly check for bets that clear the alert rule; pushes them to your phone
-# with ntfy. Needs repo secrets ODDSPAPI_KEY and NTFY_TOPIC. Never places bets.
+# with ntfy. Needs repo secrets ODDSPAPI_KEY and NTFY_TOPIC (BALANCES optional).
+# Never places bets.
 # See docs/bet-alerts.md.
 
 on:
@@ -45,7 +46,8 @@ jobs:
           ALERT_BUDGET: ${{ vars.ALERT_BUDGET }}
           BANKROLL: ${{ vars.BANKROLL }}
           BEST_OF: ${{ vars.BEST_OF }}
-          BALANCES: ${{ vars.BALANCES }}
+          BALANCES: ${{ secrets.BALANCES }}  # a secret, so run logs (public) mask it
+          ALERT_BOOKS: ${{ vars.ALERT_BOOKS }}
           PRICE_LEAD_MIN_HOURS: ${{ vars.PRICE_LEAD_MIN_HOURS }}
           PRICE_LEAD_MAX_HOURS: ${{ vars.PRICE_LEAD_MAX_HOURS }}
         run: node scripts/bet_alerts.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test) && '--test' || '' }}
