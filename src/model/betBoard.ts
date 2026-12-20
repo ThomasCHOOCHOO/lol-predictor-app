@@ -107,7 +107,8 @@ function sizeAt(
   let frac: 0 | 0.25 | 0.5 | 1 = 0;
   const pinnacleNote: string | null = null;
   if (k && k.bet) {
-    frac = recommendKelly(k.edge, binNForP(k.p)).frac;
+    // Fraction thresholds use the same ROI edge (p x decimal - 1) as the alert rule.
+    frac = recommendKelly(roi, binNForP(k.p)).frac;
     // p is Pinnacle's own fair price, so the old Pinnacle-agreement halving no longer applies.
     if (p < 0.5 && frac > 0.25) frac = 0.25;
   }
@@ -224,11 +225,15 @@ export function buildBetRow(
   const cands = [home, away]
     .filter((s): s is SidePick => s !== null)
     .sort((a, b) => b.expProfit - a.expProfit || b.roi - a.roi);
+  // Check every side before giving up: a skip on the better side (stale line,
+  // dog cap) must not hide a bet on the other one.
+  let skipReason: string | null = null;
   for (const s of cands) {
     const r = passesRule(s, opts.bestOf);
     if (r === 'ok') return { ...row, bet: s, modelNote: noteFor(s), reason: '' };
-    if (r) return { ...row, bet: null, modelNote: null, reason: r };
+    if (r && skipReason === null) skipReason = r;
   }
+  if (skipReason) return { ...row, bet: null, modelNote: null, reason: skipReason };
   const top = cands[0];
   return {
     ...row,

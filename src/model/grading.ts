@@ -28,6 +28,8 @@ export interface SchedEvent {
   startTime: string;
   state: string;
   teams: [SchedTeam, SchedTeam];
+  /** Series format from match.strategy (bestOf count), null when the feed has none. */
+  bestOf: number | null;
 }
 
 export function toSchedEvent(e: any): SchedEvent | null {
@@ -39,7 +41,9 @@ export function toSchedEvent(e: any): SchedEvent | null {
     outcome: x?.result?.outcome === 'win' || x?.result?.outcome === 'loss' ? x.result.outcome : null,
     gameWins: typeof x?.result?.gameWins === 'number' ? x.result.gameWins : null,
   });
-  return { matchId: String(e.match.id), startTime: String(e?.startTime ?? ''), state: String(e?.state ?? ''), teams: [t(ts[0]), t(ts[1])] };
+  const n = e?.match?.strategy?.count;
+  const bestOf = typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : null;
+  return { matchId: String(e.match.id), startTime: String(e?.startTime ?? ''), state: String(e?.state ?? ''), teams: [t(ts[0]), t(ts[1])], bestOf };
 }
 
 /** Index (0/1) of the bet's team in the event, or -1. */
@@ -175,6 +179,48 @@ export async function fetchScheduleBack(oldestMs: number, maxPages = 8): Promise
     if (!token || !events.length || earliest < oldestMs - 36 * 3_600_000) break;
   }
   return out;
+}
+
+/**
+ * Upcoming schedule across all leagues: the default page (around now) plus
+ * `newerPages` pages forward. Free, no quota. Used for each match's format.
+ */
+export async function fetchScheduleAhead(newerPages = 1): Promise<SchedEvent[]> {
+  const out: SchedEvent[] = [];
+  let token: string | null = null;
+  for (let page = 0; page <= newerPages; page++) {
+    const j: any = await gw(`getSchedule?leagueId=${SCHEDULE_LEAGUE_IDS}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`);
+    const events: any[] = j?.data?.schedule?.events ?? [];
+    for (const e of events) {
+      const ev = toSchedEvent(e);
+      if (ev) out.push(ev);
+    }
+    token = j?.data?.schedule?.pages?.newer ?? null;
+    if (!token || !events.length) break;
+  }
+  return out;
+}
+
+/**
+ * Best-of for an odds fixture: the schedule event with both teams whose start
+ * is closest to the fixture's (within 12 h). null = not found, caller falls back.
+ */
+export function seriesFormatFor(events: SchedEvent[], homeTeam: string, awayTeam: string, commenceTime: string): number | null {
+  const target = Date.parse(commenceTime);
+  if (!Number.isFinite(target)) return null;
+  let best: SchedEvent | null = null;
+  let bestGap = 12 * 3_600_000;
+  for (const e of events) {
+    const a = teamIndex(e, homeTeam);
+    const b = teamIndex(e, awayTeam);
+    if (a < 0 || b < 0 || a === b) continue;
+    const gap = Math.abs(Date.parse(e.startTime) - target);
+    if (Number.isFinite(gap) && gap <= bestGap) {
+      best = e;
+      bestGap = gap;
+    }
+  }
+  return best?.bestOf ?? null;
 }
 
 /**
