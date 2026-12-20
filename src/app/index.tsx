@@ -6,6 +6,7 @@ import { decodeAlert } from '../model/alertLink';
 import { getTrackedBalances } from '../model/funds';
 import { DEFAULT_BALANCES, fundedBooks } from '../model/settings';
 import { fetchBoardSnapshot } from '../model/boardSnapshot';
+import { fetchScheduleAhead, seriesFormatFor, type SchedEvent } from '../model/grading';
 import { buildBetRow, fmtAmerican, fmtDollars, type BetRow, type SidePick } from '../model/betBoard';
 import { fmtPct } from '../model/kelly';
 import { mergeOddsEvents, type OddsEvent } from '../model/odds';
@@ -85,12 +86,29 @@ export default function BetsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Each match's Bo1/Bo3/Bo5 from the free LoL Esports schedule. A format you
+  // picked on a row, or one carried by a phone alert, is kept.
+  const [sched, setSched] = useState<SchedEvent[] | null>(null);
+  useEffect(() => {
+    if (sched !== null || oddsEvents.length === 0) return;
+    fetchScheduleAhead(1).then(setSched, () => setSched([]));
+  }, [oddsEvents.length, sched]);
+  const schedBo = useMemo(() => {
+    const out: Record<string, number> = {};
+    if (!sched) return out;
+    for (const e of oddsEvents) {
+      const n = seriesFormatFor(sched, e.homeTeam, e.awayTeam, e.commenceTime);
+      if (n !== null) out[e.id] = n;
+    }
+    return out;
+  }, [sched, oddsEvents]);
+
   const rows = useMemo(
     () =>
       oddsEvents.map((e) =>
-        buildBetRow(e, { myBooks: books, bestOf: bestOf[e.id] ?? 3, bankroll: 0, calibration: calibrationMode, now, balances }),
+        buildBetRow(e, { myBooks: books, bestOf: bestOf[e.id] ?? schedBo[e.id] ?? 3, bankroll: 0, calibration: calibrationMode, now, balances }),
       ),
-    [oddsEvents, books, balances, bestOf, calibrationMode, now],
+    [oddsEvents, books, balances, bestOf, schedBo, calibrationMode, now],
   );
   const upcoming = rows.filter((r) => !r.started);
   const bets = upcoming.filter((r) => r.bet);

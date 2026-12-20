@@ -24,8 +24,13 @@ Kelly on the bankroll) and pushes every new BET to your phone with
 3. Actions > Bet alerts (phone push) > Run workflow (test ticked): a sample push arrives. Tap it, check the sheet opens, tap Skip (test alerts are never logged).
 
 Optional repository variables: `ALERT_BUDGET` (default 150 requests/month),
-`BANKROLL` (100), `BEST_OF` (3), `BALANCES` (default
-`{"bet365":123,"betway":117,"betrivers":80}`).
+`BANKROLL` (100), `BEST_OF` (3, used only when the LoL Esports schedule has no
+format for the match), `ALERT_BOOKS` (`bet365,betway,betrivers`, used only when
+`BALANCES` is not set).
+
+Optional repository **secret** `BALANCES`, JSON like `{"bet365":100,"betway":100}`.
+It must be a secret, not a variable: this repo is public, and Actions run logs
+print variables in plain text but mask secrets.
 
 ## Books and stakes
 
@@ -39,8 +44,18 @@ off, bets marked Won on the CLV screen add back stake x price, "Not placed"
 refunds. Re-enter a number after a deposit or withdrawal.
 
 The hourly job can't see the phone, so it sizes from the `BALANCES` repo
-variable (default `{"bet365":123,"betway":117,"betrivers":80}`). Tapping the
-alert opens the app, which re-sizes on the tracked balance.
+secret. With no secret it sizes on the flat `BANKROLL` at `ALERT_BOOKS`. Either
+way, tapping the alert opens the app, which re-sizes on the tracked balance.
+
+The app's built-in defaults are $0 at every book, so a new device shows no
+funded books until you enter your balances (More > Money at each book).
+
+## Best of 1, 3 or 5
+
+Each run that has matches to price reads the free LoL Esports schedule and takes
+each match's format from there (match by both teams within 12 hours of the
+start). Bo1 is always skipped by the rule. When the schedule has no match for
+the fixture, the job falls back to `BEST_OF` and the push says "assumed".
 
 ## OddsPapi quota
 

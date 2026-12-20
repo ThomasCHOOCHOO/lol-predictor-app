@@ -25,8 +25,10 @@
  *    node scripts/bet_alerts.mjs --dry-run  print pushes instead of sending
  *    --mock <fixtures.json> <odds.json>     use local payloads instead of OddsPapi
  *  Env: ODDSPAPI_KEY, NTFY_TOPIC (required to send), NTFY_SERVER (https://ntfy.sh),
- *       ALERT_BUDGET (150), BANKROLL (100), BALANCES ({"bet365":123,"betway":117,"betrivers":80}),
- *       CALIBRATION (standard), BEST_OF (3), APP_URL, STATE_FILE (.alert-state/state.json)
+ *       ALERT_BUDGET (150), BANKROLL (100), BALANCES (repo SECRET, JSON like {"bet365":100}),
+ *       ALERT_BOOKS (bet365,betway,betrivers; used only when BALANCES is not set),
+ *       CALIBRATION (standard), BEST_OF (3, fallback when the LoL Esports schedule has no format),
+ *       APP_URL, STATE_FILE (.alert-state/state.json)
  */
 import { execSync } from 'child_process';
 import { createRequire } from 'module';
@@ -52,13 +54,17 @@ const CFG = {
   bankroll: parseFloat(env('BANKROLL', '100')),
   // $ at each book: alerts only pick books above $0 and cap the stake at the balance.
   // Pinnacle at $0 is still the fair-price reference (agreement check, CLV).
-  balances: JSON.parse(env('BALANCES', '{"bet365":123,"betway":117,"betrivers":80}')),
+  // A repo SECRET (masked in the public run logs), never a default in this public
+  // repo. Not set = flat BANKROLL sizing at ALERT_BOOKS.
+  balances: env('BALANCES', '') ? JSON.parse(env('BALANCES', '{}')) : undefined,
+  alertBooks: env('ALERT_BOOKS', 'bet365,betway,betrivers').split(',').map((x) => x.trim()).filter(Boolean),
   calibration: env('CALIBRATION', 'standard'),
   bestOf: parseInt(env('BEST_OF', '3'), 10),
   appUrl: env('APP_URL', 'https://thomaschoochoo.github.io/lol-predictor-app/'),
   stateFile: env('STATE_FILE', join(appDir, '.alert-state/state.json')),
 };
-CFG.books = Object.entries(CFG.balances).filter(([, v]) => v > 0).map(([k]) => k);
+CFG.books = CFG.balances ? Object.entries(CFG.balances).filter(([, v]) => v > 0).map(([k]) => k) : CFG.alertBooks;
+if (!CFG.balances) console.log(`BALANCES secret not set: stakes use the flat $${CFG.bankroll} bankroll at ${CFG.books.join(', ')}`);
 // New names (not LEAD_*): repo vars set for the old 24-48 h window must not carry over.
 const LEAD_MIN_H = parseFloat(env('PRICE_LEAD_MIN_HOURS', '1')); // price once inside this window
 const LEAD_MAX_H = parseFloat(env('PRICE_LEAD_MAX_HOURS', '6'));
@@ -106,6 +112,7 @@ const { parseOddsPapiEvent } = require(join(buildDir, 'model/oddspapi.js'));
 const { buildBetRow, fmtAmerican } = require(join(buildDir, 'model/betBoard.js'));
 const { resolveBetLink } = require(join(buildDir, 'model/betLinks.js'));
 const { encodeAlert } = require(join(buildDir, 'model/alertLink.js'));
+const { fetchScheduleAhead, seriesFormatFor } = require(join(buildDir, 'model/grading.js'));
 
 /* ---------- state (kept between runs by actions/cache) ---------- */
 function loadState() {
@@ -186,14 +193,14 @@ const fmtPct = (v) => `${(v * 100).toFixed(0)}%`;
 const fmtWhen = (iso) =>
   new Date(iso).toLocaleString('en-US', { timeZone: 'America/Toronto', weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-export function alertMessage(row, bestOf) {
+export function alertMessage(row, bestOf, assumed = true) {
   const b = row.bet;
   const e = row.event;
   const link = resolveBetLink(b.book.key, b.book, b.side);
   const appLink = `${CFG.appUrl}?alert=${encodeAlert({ side: b.side, bestOf, event: e }, [b.book.key])}`;
   const lines = [
-    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}, ${b.balance ? fmtPct(b.stake / b.balance) : '?'} of your ${b.book.title} money) · Pinnacle fair ${fmtPct(b.p)} · edge +${fmtPct(b.roi)} vs Pinnacle`,
-    `${e.homeTeam} vs ${e.awayTeam} · ${fmtWhen(e.commenceTime)} Toronto · Bo${bestOf} assumed`,
+    `Stake ${fmtMoney(b.stake)} (${b.kellyLabel}, ${b.balance ? `${fmtPct(b.stake / b.balance)} of your ${b.book.title} money` : `on a flat ${fmtMoney(CFG.bankroll)} bankroll`}) · Pinnacle fair ${fmtPct(b.p)} · edge +${fmtPct(b.roi)} vs Pinnacle`,
+    `${e.homeTeam} vs ${e.awayTeam} · ${fmtWhen(e.commenceTime)} Toronto · Bo${bestOf}${assumed ? ' assumed' : ''}`,
   ];
   if (b.cappedAt !== null) lines.push(`Capped at your ${b.book.title} balance`);
   if (b.alternatives?.length) lines.push(`Also: ${b.alternatives.map((a) => `${a.book} ${fmtAmerican(a.american)} $${a.stake}`).join(' · ')}`);
@@ -285,6 +292,15 @@ async function main() {
       })
       .sort((a, b) => Date.parse(a[1].f.startTime) - Date.parse(b[1].f.startTime));
     console.log(`due now: ${due.length}`);
+    // Series format from the free LoL Esports schedule (no OddsPapi quota).
+    let sched = [];
+    if (due.length && !MOCK) {
+      try {
+        sched = await fetchScheduleAhead(1);
+      } catch (err) {
+        console.log(`schedule unavailable (${String(err?.message ?? err)}): Bo${CFG.bestOf} assumed`);
+      }
+    }
     let skippedForBudget = 0;
     for (const [id, x] of due) {
       if (!MOCK && allowance <= 0) {
@@ -301,8 +317,10 @@ async function main() {
         !event.bookmakers.some((b) => b.key === 'pinnacle') ||
         !event.bookmakers.some((b) => CFG.books.includes(b.key));
       if (!event) continue;
-      const row = buildBetRow(event, { myBooks: new Set(CFG.books), bestOf: CFG.bestOf, bankroll: CFG.bankroll, calibration: CFG.calibration, now, balances: CFG.balances });
-      const label = `${event.homeTeam} vs ${event.awayTeam}`;
+      const found = seriesFormatFor(sched, event.homeTeam, event.awayTeam, event.commenceTime);
+      const bestOf = found ?? CFG.bestOf;
+      const row = buildBetRow(event, { myBooks: new Set(CFG.books), bestOf, bankroll: CFG.bankroll, calibration: CFG.calibration, now, balances: CFG.balances });
+      const label = `${event.homeTeam} vs ${event.awayTeam} (Bo${bestOf}${found ? '' : ' assumed'})`;
       if (!row.bet) {
         console.log(`${label}: no bet (${row.reason})`);
         continue;
@@ -313,7 +331,7 @@ async function main() {
         console.log(`${label}: already alerted`);
         continue;
       }
-      await push(alertMessage(row, CFG.bestOf));
+      await push(alertMessage(row, bestOf, found === null));
       state.sent[key] = { at: now, decimal: row.bet.decimal, start: x.f.startTime };
     }
     if (skippedForBudget > 0) console.log(`${skippedForBudget} fixture(s) skipped: today's share of the OddsPapi budget is used`);
